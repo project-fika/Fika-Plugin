@@ -36,11 +36,11 @@ public class FixSavageInventoryScreenPatch_Override : ModulePatch
 {
     protected override MethodBase GetTargetMethod()
     {
-        return AccessTools.Method(typeof(SessionResultShowOperation), nameof(SessionResultShowOperation.Init));
+        return AccessTools.Method(typeof(SessionResultShowOperation), nameof(SessionResultShowOperation.PrepareProfileControllers));
     }
 
     [PatchPrefix]
-    public static void PatchPrefix(EFT.SessionResultShowOperation __instance)
+    public static void PatchPrefix(EFT.SessionResultShowOperation __instance, ref Profile scavProfile)
     {
         if (FikaBackendUtils.IsTutorial)
         {
@@ -61,5 +61,6 @@ public class FixSavageInventoryScreenPatch_Override : ModulePatch
             profile
         ]);
         session.ProfileOfPet.LearnAll();
+        scavProfile = profile;
     }
 }
