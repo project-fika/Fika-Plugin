@@ -328,29 +328,38 @@ public class FreeCameraController : MonoBehaviour
     private void ClearEffects()
     {
         var cameraClass = CameraManager.Instance;
+        var effects = cameraClass.EffectsController;
+        var visorEffect = effects.VisorEffect;
+        var visorSwitcher = effects.VisorSwitcher;
+        var nightVision = effects.NightVision;
+        var thermalVision = effects.ThermalVision;
 
-        cameraClass.EffectsController.OnGlassesChanged(null, false);
-
-        var effectsController = cameraClass.EffectsController;
-        var bloodOnScreen = effectsController._bloodOnScreen;
-        if (bloodOnScreen != null)
+        // The render stack camera keeps no effect components on the camera, so there is only visor and vision state to reset
+        var effectsController = effects.TryCast<EffectsController>();
+        if (effectsController != null)
         {
-            Destroy(bloodOnScreen);
-        }
+            effectsController.OnGlassesChanged(null, false);
 
-        var effectsManagerList = effectsController._effectAccumulators;
-        if (effectsManagerList != null)
-        {
-            for (var i = 0; i < effectsManagerList.Count; i++)
+            var bloodOnScreen = effectsController._bloodOnScreen;
+            if (bloodOnScreen != null)
             {
-                var effectsManager = effectsManagerList[i];
-                while (effectsManager.ActiveEffects.Count > 0)
-                {
-                    var effect = effectsManager.ActiveEffects[0];
-                    effectsManager.DeleteEffect(effect);
-                }
+                Destroy(bloodOnScreen);
             }
-            effectsManagerList.Clear();
+
+            var effectsManagerList = effectsController._effectAccumulators;
+            if (effectsManagerList != null)
+            {
+                for (var i = 0; i < effectsManagerList.Count; i++)
+                {
+                    var effectsManager = effectsManagerList[i];
+                    while (effectsManager.ActiveEffects.Count > 0)
+                    {
+                        var effect = effectsManager.ActiveEffects[0];
+                        effectsManager.DeleteEffect(effect);
+                    }
+                }
+                effectsManagerList.Clear();
+            }
         }
 
         var wiggleEffect = cameraClass.Camera.gameObject.GetComponent<CC_Wiggle>();
@@ -368,18 +377,32 @@ public class FreeCameraController : MonoBehaviour
             }
         }
 
-        Destroy(cameraClass.EffectsController);
-        cameraClass.VisorEffect.Clear();
-        Destroy(cameraClass.VisorEffect);
-        cameraClass.VisorSwitcher.Deinit();
-        Destroy(cameraClass.VisorSwitcher);
-        if (cameraClass.NightVision.On)
+        if (effectsController != null)
         {
-            cameraClass.NightVision.Switch(false);
+            Destroy(effectsController);
         }
-        if (cameraClass.ThermalVision.On)
+
+        var visorBehaviour = visorEffect?.TryCast<VisorEffect>();
+        if (visorBehaviour != null)
         {
-            cameraClass.ThermalVision.Switch(false);
+            visorBehaviour.Clear();
+            Destroy(visorBehaviour);
+        }
+
+        visorSwitcher?.Deinit();
+        var switcherBehaviour = visorSwitcher?.TryCast<HysteresisFilter>();
+        if (switcherBehaviour != null)
+        {
+            Destroy(switcherBehaviour);
+        }
+
+        if (nightVision != null && nightVision.On)
+        {
+            FreeCamera.SetImmediate(nightVision, false);
+        }
+        if (thermalVision != null && thermalVision.On)
+        {
+            FreeCamera.SetImmediate(thermalVision, false);
         }
     }
 

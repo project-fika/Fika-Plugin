@@ -45,8 +45,8 @@ public partial class FreeCamera : MonoBehaviour
     private bool _leftMode;
     private bool _disableInput;
     private bool _showOverlay;
-    private NightVision _nightVision;
-    private ThermalVision _thermalVision;
+    private INightVision _nightVision;
+    private IThermalVision _thermalVision;
     private FreeCameraController _freeCameraController;
     private float _yaw;
     private float _pitch;
@@ -115,8 +115,8 @@ public partial class FreeCamera : MonoBehaviour
         _showOverlay = FikaPlugin.Instance.Settings.KeybindOverlay.Value;
         FikaPlugin.Instance.Settings.KeybindOverlay.SettingChanged += KeybindOverlay_SettingChanged;
 
-        _nightVision = CameraManager.Instance.NightVision;
-        _thermalVision = CameraManager.Instance.ThermalVision;
+        _nightVision = CameraManager.Instance.EffectsController.NightVision;
+        _thermalVision = CameraManager.Instance.EffectsController.ThermalVision;
 
         _freeCameraController = Singleton<GameWorld>.Instance.gameObject.GetComponent<FreeCameraController>();
         _originalFov = CameraManager.Instance.Fov;
@@ -600,21 +600,43 @@ public partial class FreeCamera : MonoBehaviour
         {
             if (!_nightVision.On && !_thermalVision.On)
             {
-                _nightVision.On = true;
+                SetImmediate(_nightVision, true);
                 _freecamUI.VisionText.SetText("N: Enable thermals");
             }
             else if (_nightVision.On && !_thermalVision.On)
             {
-                _nightVision.On = false;
-                _thermalVision.On = true;
+                SetImmediate(_nightVision, false);
+                SetImmediate(_thermalVision, true);
                 _freecamUI.VisionText.SetText("N: Disable thermals");
             }
             else if (_thermalVision.On)
             {
-                _thermalVision.On = false;
+                SetImmediate(_thermalVision, false);
                 _freecamUI.VisionText.SetText("N: Enable nightvision");
             }
         }
+    }
+
+    /// <summary>
+    ///     Turn night vision on or off at once. The effect only offers a timed switch, so it is fast forwarded to the end
+    /// </summary>
+    /// <param name="vision">Night vision effect of the camera</param>
+    /// <param name="on">True to turn it on</param>
+    public static void SetImmediate(INightVision vision, bool on)
+    {
+        vision.StartSwitch(on);
+        vision.FastForwardSwitch();
+    }
+
+    /// <summary>
+    ///     Turn thermal vision on or off at once. The effect only offers a timed switch, so it is fast forwarded to the end
+    /// </summary>
+    /// <param name="vision">Thermal vision effect of the camera</param>
+    /// <param name="on">True to turn it on</param>
+    public static void SetImmediate(IThermalVision vision, bool on)
+    {
+        vision.StartSwitch(on);
+        vision.FastForwardSwitch();
     }
 
     public void JumpToPlayer()
@@ -697,12 +719,12 @@ public partial class FreeCamera : MonoBehaviour
             _freecamUI.gameObject.SetActive(false);
             if (_nightVision != null && _nightVision.On)
             {
-                _nightVision.Switch(false);
+                SetImmediate(_nightVision, false);
             }
 
             if (_thermalVision != null && _thermalVision.On)
             {
-                _thermalVision.Switch(false);
+                SetImmediate(_thermalVision, false);
             }
 
             var player = Singleton<GameWorld>.Instance.MainPlayer;
@@ -759,12 +781,12 @@ public partial class FreeCamera : MonoBehaviour
                 {
                     if (_nightVision != null && _nightVision.On)
                     {
-                        _nightVision.Switch(false);
+                        SetImmediate(_nightVision, false);
                     }
 
                     if (_thermalVision != null && _thermalVision.On)
                     {
-                        _thermalVision.Switch(false);
+                        SetImmediate(_thermalVision, false);
                     }
 
                     ForceAddPlayers();
