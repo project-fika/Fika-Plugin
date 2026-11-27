@@ -10,7 +10,7 @@ public class MapLoadingPatch : ModulePatch
 {
     protected override MethodBase GetTargetMethod()
     {
-        return MapCachingPatch.FindLoadMapAndDataLambda("_LoadMapAndData_b__4");
+        return MapCachingPatch.FindLoadMapAndDataLambda("_LoadMapAndData_b__5");
     }
 
     [PatchPrefix]

@@ -1,4 +1,5 @@
-﻿using System.Reflection;
+﻿using System.Linq;
+using System.Reflection;
 using EFT;
 using SPTushonka.Reflection.Patching;
 
@@ -8,7 +9,8 @@ internal class ScavProfileLoad_Override : ModulePatch
 {
     protected override MethodBase GetTargetMethod()
     {
-        return typeof(TarkovApplication).GetMethod(nameof(TarkovApplication.OnGameEnd));
+        return typeof(TarkovApplication).GetMethods()
+            .Single(m => m.Name == nameof(TarkovApplication.OnGameEnd) && m.GetParameters()[0].ParameterType == typeof(string));
     }
 
     [PatchPrefix]
