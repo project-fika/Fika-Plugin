@@ -1445,19 +1445,16 @@ public class FikaPlayer : LocalPlayer
     public override void ExecuteInteraction(WorldInteractiveObject door, InteractionResult interactionResult)
     {
         base.ExecuteInteraction(door, interactionResult);
-        if (!door.ForceLocalInteraction)
-        {
-            var packet = new WorldInteractionPacket(door.Id, interactionResult.InteractionType,
-                EInteractionStage.Execute, (interactionResult is UnlockResult keyInteractionResult) ? keyInteractionResult.Key.Item.Id : null);
-            PacketSender.NetworkManager.SendPlayerPacket(in packet, NetId, DeliveryMethod.ReliableOrdered, true);
-        }
+        var packet = new WorldInteractionPacket(door.Id, interactionResult.InteractionType,
+            EInteractionStage.Execute, (interactionResult is UnlockResult keyInteractionResult) ? keyInteractionResult.Key.Item.Id : null);
+        PacketSender.NetworkManager.SendPlayerPacket(in packet, NetId, DeliveryMethod.ReliableOrdered, true);
         UpdateInteractionCast();
     }
 
     public override void CancelDoorInteraction(WorldInteractiveObject door, InteractionResult interactionResult)
     {
         base.CancelDoorInteraction(door, interactionResult);
-        if (door != null && !door.ForceLocalInteraction)
+        if (door != null)
         {
             var packet = new WorldInteractionPacket(door.Id, interactionResult.InteractionType,
                 EInteractionStage.Ignore, (interactionResult is UnlockResult keyInteractionResult) ? keyInteractionResult.Key.Item.Id : null);

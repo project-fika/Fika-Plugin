@@ -42,7 +42,7 @@ public readonly struct WorldInteractionPacket : IPlayerPacket
         var worldInteractiveObject = Singleton<GameWorld>.Instance.FindDoor(InteractiveId);
         if (worldInteractiveObject != null)
         {
-            if (worldInteractiveObject.isActiveAndEnabled && !worldInteractiveObject.ForceLocalInteraction)
+            if (worldInteractiveObject.isActiveAndEnabled)
             {
 #if DEBUG
                 FikaGlobals.LogInfo($"Interacting with door, type: {InteractionType}, stage: {InteractionStage}");
