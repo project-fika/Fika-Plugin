@@ -54,7 +54,7 @@ public class FikaClientGrenade : ObservedGrenade
             {
                 if (CollisionNumber == _packet.CollisionNumber)
                 {
-                    Rigidbody.velocity = Vector3.Lerp(Rigidbody.velocity, _packet.Velocity, t);
+                    Rigidbody.linearVelocity = Vector3.Lerp(Rigidbody.linearVelocity, _packet.Velocity, t);
 
                     Rigidbody.angularVelocity = Vector3.Lerp(Rigidbody.angularVelocity, _packet.AngularVelocity, t);
                 }

@@ -66,7 +66,7 @@ public class ItemPositionSyncer : MonoBehaviour
 
         _data.Position = _lootItem.transform.position;
         _data.Rotation = _lootItem.transform.rotation;
-        _data.Velocity = _lootItem.RigidBody.velocity;
+        _data.Velocity = _lootItem.RigidBody.linearVelocity;
         _data.AngularVelocity = _lootItem.RigidBody.angularVelocity;
         if (_isServer)
         {
@@ -93,7 +93,7 @@ public class ItemPositionSyncer : MonoBehaviour
 
         _data.Position = _lootItem.transform.position;
         _data.Rotation = _lootItem.transform.rotation;
-        _data.Velocity = _lootItem.RigidBody.velocity;
+        _data.Velocity = _lootItem.RigidBody.linearVelocity;
         _data.AngularVelocity = _lootItem.RigidBody.angularVelocity;
 
         if (_isServer)

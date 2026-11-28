@@ -24,7 +24,7 @@ public class FikaClientStunGrenade : ObservedStunGrenade
         {
             if (Rigidbody != null)
             {
-                Rigidbody.velocity = Vector3.Lerp(Rigidbody.velocity, packet.Velocity, t);
+                Rigidbody.linearVelocity = Vector3.Lerp(Rigidbody.linearVelocity, packet.Velocity, t);
                 Rigidbody.angularVelocity = Vector3.Lerp(Rigidbody.angularVelocity, packet.AngularVelocity, t);
             }
         }

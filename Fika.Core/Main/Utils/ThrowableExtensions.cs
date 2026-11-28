@@ -10,7 +10,7 @@ public static class ThrowableExtensions
         var rigidbody = throwable.Rigidbody;
         if (rigidbody != null)
         {
-            rigidbody.velocity = packet.Velocity;
+            rigidbody.linearVelocity = packet.Velocity;
             rigidbody.angularVelocity = packet.AngularVelocity;
         }
     }
