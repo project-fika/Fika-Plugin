@@ -17,7 +17,7 @@ public class MapCachingPatch : ModulePatch
     {
         foreach (var type in typeof(EFT.TarkovApplication).GetNestedTypes())
         {
-            var method = AccessTools.DeclaredMethod(type, name);
+            var method = type.GetMethod(name, AccessTools.allDeclared);
             if (method != null)
             {
                 return method;
