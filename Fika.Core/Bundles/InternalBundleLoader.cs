@@ -4,6 +4,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
 using System.Threading.Tasks;
 using Diz.Utils;
 using Fika.Core.Main.Utils;
@@ -31,16 +33,12 @@ internal class InternalBundleLoader
         var assembly = Assembly.GetExecutingAssembly();
         foreach (var name in assembly.GetManifestResourceNames())
         {
-            await using var stream = assembly.GetManifestResourceStream(name);
-            await using MemoryStream memoryStream = new();
-
             var bundleName = name.Replace("Fika.Core.Bundles.Files.", "")
                 .Replace(".bundle", "");
 
             if (bundleName == "masterbundle")
             {
-                await stream.CopyToAsync(memoryStream);
-                var assetBundle = AssetBundle.LoadFromMemoryAsync(memoryStream.ToArray());
+                var assetBundle = AssetBundle.LoadFromFileAsync_Internal(assembly.Location, 0, ResourceOffset(assembly.Location, name));
                 while (!assetBundle.isDone)
                 {
                     await Task.Yield();
@@ -54,6 +52,25 @@ internal class InternalBundleLoader
                 MainThread.Post(Application.Quit);
             }
         }
+    }
+
+    private static ulong ResourceOffset(string path, string name)
+    {
+        using PEReader pe = new(File.OpenRead(path));
+        var metadata = pe.GetMetadataReader();
+        if (pe.PEHeaders.TryGetDirectoryOffset(pe.PEHeaders.CorHeader.ResourcesDirectory, out var resources))
+        {
+            foreach (var handle in metadata.ManifestResources)
+            {
+                var resource = metadata.GetManifestResource(handle);
+                if (metadata.StringComparer.Equals(resource.Name, name))
+                {
+                    return (ulong)(resources + resource.Offset + 4);
+                }
+            }
+        }
+
+        throw new FileNotFoundException($"{name} is not stored in {path}");
     }
 
     /// <summary>
