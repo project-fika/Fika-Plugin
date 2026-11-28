@@ -91,7 +91,7 @@ public class FreeCameraController : MonoBehaviour
     private CoopHandler _coopHandler;
     private TextMeshProUGUI _extractText;
     private bool _extracted;
-    private DeathFade _deathFade;
+    private RenderStackStructure.ImageEffects.DeathFadeStructure.DeathFade _deathFade;
     private bool _deathFadeEnabled;
     private DisablerCullingObjectBase[] _allCullingObjects;
     private List<PerfectCullingBakeGroup> _previouslyActiveBakeGroups;
@@ -128,10 +128,11 @@ public class FreeCameraController : MonoBehaviour
             return;
         }
 
-        _deathFade = CameraManager.Instance.Camera.GetComponent<DeathFade>();
-        _deathFade.enabled = true;
+        // The render stack keeps the death fade on the effects controller instead of the camera
+        _deathFade = CameraManager.Instance.EffectsController?.TryCast<EmptyEffectController>()?.DeathFade;
 
-        _allCullingObjects = FindObjectsOfType<DisablerCullingObjectBase>();
+        // The parameterless generic find has no compiled code on this client
+        _allCullingObjects = FindObjectsByType<DisablerCullingObjectBase>(FindObjectsSortMode.None);
         _previouslyActiveBakeGroups = [];
 
         Player.ActiveHealthController.DiedEvent += MainPlayer_DiedEvent;
@@ -200,7 +201,7 @@ public class FreeCameraController : MonoBehaviour
 
         if (!_deathFadeEnabled)
         {
-            _deathFade.EnableEffect();
+            _deathFade?.EnableEffect();
             _deathFadeEnabled = true;
         }
 
@@ -288,7 +289,7 @@ public class FreeCameraController : MonoBehaviour
         }
 
         // Disable the DeathFade effect & Toggle the Camera
-        _deathFade.DisableEffect();
+        _deathFade?.DisableEffect();
         if (!_freeCamScript.IsActive)
         {
             ToggleUI();
@@ -334,33 +335,10 @@ public class FreeCameraController : MonoBehaviour
         var nightVision = effects.NightVision;
         var thermalVision = effects.ThermalVision;
 
-        // The render stack camera keeps no effect components on the camera, so there is only visor and vision state to reset
-        var effectsController = effects.TryCast<EffectsController>();
-        if (effectsController != null)
-        {
-            effectsController.OnGlassesChanged(null, false);
-
-            var bloodOnScreen = effectsController._bloodOnScreen;
-            if (bloodOnScreen != null)
-            {
-                Destroy(bloodOnScreen);
-            }
-
-            var effectsManagerList = effectsController._effectAccumulators;
-            if (effectsManagerList != null)
-            {
-                for (var i = 0; i < effectsManagerList.Count; i++)
-                {
-                    var effectsManager = effectsManagerList[i];
-                    while (effectsManager.ActiveEffects.Count > 0)
-                    {
-                        var effect = effectsManager.ActiveEffects[0];
-                        effectsManager.DeleteEffect(effect);
-                    }
-                }
-                effectsManagerList.Clear();
-            }
-        }
+        // The render stack controller has no components to destroy and resets its injury and blur effects in place
+        var effectsController = effects.TryCast<EmptyEffectController>();
+        effectsController?.OnGlassesChanged(null, false);
+        effectsController?.ResetEffectsInstant();
 
         var wiggleEffect = cameraClass.Camera.gameObject.GetComponent<CC_Wiggle>();
         if (wiggleEffect != null)
@@ -377,16 +355,11 @@ public class FreeCameraController : MonoBehaviour
             }
         }
 
-        if (effectsController != null)
+        // The visor interface has no setters, so the overlay is hidden through the controller behind it
+        var visorController = visorEffect?.TryCast<VisorEffectController>();
+        if (visorController != null)
         {
-            Destroy(effectsController);
-        }
-
-        var visorBehaviour = visorEffect?.TryCast<VisorEffect>();
-        if (visorBehaviour != null)
-        {
-            visorBehaviour.Clear();
-            Destroy(visorBehaviour);
+            visorController.Visible = false;
         }
 
         visorSwitcher?.Deinit();
@@ -569,7 +542,7 @@ public class FreeCameraController : MonoBehaviour
         FikaGlobals.LogWarning($"Enabled {count} Culling Triggers.");
 #endif
 
-        var perfectCullingAdaptiveGrid = FindObjectOfType<PerfectCullingAdaptiveGrid>();
+        var perfectCullingAdaptiveGrid = FindFirstObjectByType<PerfectCullingAdaptiveGrid>();
         if (perfectCullingAdaptiveGrid != null)
         {
             if (perfectCullingAdaptiveGrid.RuntimeGroupMapping.Count > 0)
@@ -611,7 +584,7 @@ public class FreeCameraController : MonoBehaviour
         FikaGlobals.LogWarning($"Disabled {count} Culling Triggers.");
 #endif
 
-        var perfectCullingAdaptiveGrid = FindObjectOfType<PerfectCullingAdaptiveGrid>();
+        var perfectCullingAdaptiveGrid = FindFirstObjectByType<PerfectCullingAdaptiveGrid>();
         if (perfectCullingAdaptiveGrid != null)
         {
             if (perfectCullingAdaptiveGrid.RuntimeGroupMapping.Count > 0)

@@ -633,19 +633,10 @@ public class FikaPlayer : LocalPlayer
             _bleedout.Init(clientHealthController);
             _bleedout.ShowUI();
 
-            var camera = CameraManager.Instance.Camera;
-            var deathEffect = camera.GetComponent<DeathFade>();
-            if (deathEffect != null)
-            {
-                deathEffect.enabled = true;
-                deathEffect.EnableEffect();
-            }
-            var fastBlur = camera.GetComponent<FastBlur>();
-            if (fastBlur != null)
-            {
-                fastBlur.enabled = true;
-                fastBlur.Die();
-            }
+            // The render stack keeps the death effects on the effects controller instead of the camera
+            var effects = CameraManager.Instance.EffectsController?.TryCast<EmptyEffectController>();
+            effects?.DeathFade?.EnableEffect();
+            effects?._fastBlur?.Die();
         }
         else
         {
@@ -665,19 +656,9 @@ public class FikaPlayer : LocalPlayer
                 Destroy(_bleedout);
             }
 
-            var camera = CameraManager.Instance.Camera;
-            var deathEffect = camera.GetComponent<DeathFade>();
-            if (deathEffect != null)
-            {
-                deathEffect.enabled = true;
-                deathEffect.DisableEffect();
-            }
-            var fastBlur = camera.GetComponent<FastBlur>();
-            if (fastBlur != null)
-            {
-                fastBlur.Reset();
-                fastBlur.enabled = false;
-            }
+            var effects = CameraManager.Instance.EffectsController?.TryCast<EmptyEffectController>();
+            effects?.DeathFade?.DisableEffect();
+            effects?._fastBlur?.Reset();
         }
 
         var packet = new DownedSyncPacket(downed);
