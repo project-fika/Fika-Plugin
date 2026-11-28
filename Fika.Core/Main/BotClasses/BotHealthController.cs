@@ -26,6 +26,7 @@ public sealed class BotHealthController : PlayerHealthController
     }
 
     private readonly FikaBot _fikaBot;
+    private readonly ObservedEffectSync _effectSync = new();
     public override bool _sendNetworkSyncPackets
     {
         get
@@ -61,7 +62,7 @@ public sealed class BotHealthController : PlayerHealthController
             return;
         }
 
-        if (ShouldSend(packet.SyncType))
+        if (ShouldSend(packet.SyncType) && _effectSync.CanSend(packet))
         {
             var syncPacket = new HealthSyncPacket(packet);
             _fikaBot.PacketSender.NetworkManager.SendPlayerPacket(in syncPacket, _fikaBot.NetId, DeliveryMethod.ReliableOrdered, true);

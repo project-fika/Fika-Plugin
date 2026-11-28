@@ -48,6 +48,7 @@ public sealed class ClientHealthController : PlayerHealthController
     private bool _bledOut;
 
     private readonly FikaPlayer _fikaPlayer;
+    private readonly ObservedEffectSync _effectSync = new();
 
     public override bool _sendNetworkSyncPackets
     {
@@ -111,11 +112,11 @@ public sealed class ClientHealthController : PlayerHealthController
             return;
         }
 
-        if (packet.SyncType is SyncHealthPacket.ESyncType.ApplyDamage)
+        if (packet.SyncType is SyncHealthPacket.ESyncType.ApplyDamage || !_effectSync.CanSend(packet))
         {
             return;
         }
-        
+
         var syncPacket = new HealthSyncPacket(packet);
         _fikaPlayer.PacketSender.NetworkManager.SendPlayerPacket(in syncPacket, _fikaPlayer.NetId, DeliveryMethod.ReliableOrdered, true);
     }
