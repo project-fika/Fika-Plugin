@@ -15,7 +15,7 @@ public static class NetworkTimeSync
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         get
         {
-            return Time.realtimeSinceStartupAsDouble;
+            return Time.unscaledTimeAsDouble;
         }
     }
 }
