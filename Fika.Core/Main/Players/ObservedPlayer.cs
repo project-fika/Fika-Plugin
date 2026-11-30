@@ -2044,14 +2044,14 @@ public sealed class ObservedPlayer : FikaPlayer
     {
         DistanceDirty = true;
         OcclusionDirty = true;
-        if (HealthController?.IsAlive != true)
+        _observedCorpseCulling?.ManualUpdate();
+        if (!HealthController?.IsAlive != true)
         {
             return;
         }
         Physical.LateUpdate();
         ObservedVisualPass(Time.deltaTime, _frameSkipInterval);
         PropUpdate();
-        _observedCorpseCulling?.ManualUpdate();
         _armsupdated = false;
         _bodyupdated = false;
     }
