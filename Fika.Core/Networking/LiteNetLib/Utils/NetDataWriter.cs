@@ -626,7 +626,8 @@ public class NetDataWriter
         var source = value.AsSpan();
         if (maxLength > 0 && source.Length > maxLength)
         {
-            source = source.Slice(0, maxLength);
+            var length = char.IsHighSurrogate(source[maxLength - 1]) ? maxLength - 1 : maxLength;
+            source = source[..length];
         }
 
         var maxSize = uTF8Encoding.GetMaxByteCount(source.Length);
