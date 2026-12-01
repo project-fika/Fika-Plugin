@@ -1272,6 +1272,7 @@ public class LiteNetPeer : IPEndPoint
         const int sizeTreshold = 20;
         if (mergedPacketSize + sizeTreshold >= _mtu)
         {
+            SendMerged();
             NetDebug.Write(NetLogLevel.Trace, "[P]SendingPacket: " + packet.Property);
             var bytesSent = NetManager.SendRaw(packet, this);
 
