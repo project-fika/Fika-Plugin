@@ -2107,6 +2107,7 @@ public sealed class ObservedPlayer : FikaPlayer
     {
         DistanceDirty = true;
         OcclusionDirty = true;
+        _observedCorpseCulling?.ManualUpdate();
         if (HealthController?.IsAlive != true)
         {
             return;
@@ -2115,7 +2116,6 @@ public sealed class ObservedPlayer : FikaPlayer
         Physical.LateUpdate();
         ObservedVisualPass(Time.deltaTime, _frameSkipInterval);
         PropUpdate();
-        _observedCorpseCulling?.ManualUpdate();
         _armsupdated = false;
         _bodyupdated = false;
         EndLocalSceneIkLateUpdate(this);

@@ -825,7 +825,8 @@ public sealed partial class FikaClient : MonoBehaviour, INetEventListener, IFika
             case EGenericPacketType.OperationCallback:
                 {
                     var operationCallback = new OperationCallbackPacket(reader);
-                    if (_coopHandler.Players.TryGetValue(operationCallback.NetId, out var player) && player.IsYourPlayer)
+                    var player = MyPlayer;
+                    if (player.NetId == operationCallback.NetId)
                     {
                         player.HandleCallbackFromServer(in operationCallback);
                     }
