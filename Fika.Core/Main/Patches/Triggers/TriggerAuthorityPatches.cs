@@ -71,9 +71,9 @@ public static class TriggerAuthorityPatches
         }
 
         [PatchPrefix]
-        public static bool Prefix(TriggerEvent triggerEvent)
+        public static bool Prefix(HandlerRequirements __instance, TriggerEvent triggerEvent)
         {
-            return triggerEvent == null || FikaTriggerSync.RunsForOwner(triggerEvent.OriginPlayerRaidId);
+            return triggerEvent == null || FikaTriggerSync.RunsRequirementCheck(__instance._triggerRequirement, triggerEvent.OriginPlayerRaidId);
         }
     }
 
@@ -85,9 +85,9 @@ public static class TriggerAuthorityPatches
         }
 
         [PatchPrefix]
-        public static bool Prefix(TriggerEvent triggerEvent)
+        public static bool Prefix(HandlerRequirementsWithFailedTrigger __instance, TriggerEvent triggerEvent)
         {
-            return triggerEvent == null || FikaTriggerSync.RunsForOwner(triggerEvent.OriginPlayerRaidId);
+            return triggerEvent == null || FikaTriggerSync.RunsRequirementCheck(__instance._triggerRequirement, triggerEvent.OriginPlayerRaidId);
         }
     }
 

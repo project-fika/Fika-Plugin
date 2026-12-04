@@ -19,11 +19,16 @@ public sealed class FikaTriggerSync
 {
     private static readonly HashSet<string> _ownerRunTypes =
     [
-        nameof(HandlerRequirements),
-        nameof(HandlerRequirementsWithFailedTrigger),
         nameof(HandlerRemoveItem),
         nameof(TriggerTakeWeaponInHandsZone),
         nameof(TriggerFlareSuccess)
+    ];
+
+    private static readonly HashSet<string> _playerRequirementTypes =
+    [
+        nameof(ItemTriggerRequirement),
+        nameof(MultipleQuestTriggerRequirement),
+        nameof(SkillTriggerRequirement)
     ];
 
     private static int _forceAuthority;
@@ -136,6 +141,23 @@ public sealed class FikaTriggerSync
     public static bool RunsForOwner(IPlayer player)
     {
         return Instance == null || (player != null && (player.IsYourPlayer || (FikaBackendUtils.IsServer && player.IsAI)));
+    }
+
+    /// <summary>
+    ///     Check whether a requirement handler runs here. Checks on the player's items, quests or skills run on the machine
+    ///     that owns the player, checks on the world run on the host
+    /// </summary>
+    /// <param name="requirements">Requirements of the handler</param>
+    /// <param name="raidId">Raid id of the player the trigger came from</param>
+    /// <returns>True when the handler should run on this machine</returns>
+    public static bool RunsRequirementCheck(IEnumerable<ITriggerRequirement> requirements, int raidId)
+    {
+        if (Instance == null)
+        {
+            return true;
+        }
+
+        return ChecksPlayer(requirements) ? RunsForOwner(raidId) : FikaBackendUtils.IsServer;
     }
 
     /// <summary>
@@ -343,7 +365,14 @@ public sealed class FikaTriggerSync
                 continue;
             }
 
-            if (!entity.IsClientAuthority && !_ownerRunTypes.Contains(className))
+            var fromPlayer = className switch
+            {
+                nameof(HandlerRequirements) => ChecksPlayer(new HandlerRequirements(entity.Pointer)._triggerRequirement),
+                nameof(HandlerRequirementsWithFailedTrigger) => ChecksPlayer(new HandlerRequirementsWithFailedTrigger(entity.Pointer)._triggerRequirement),
+                _ => entity.IsClientAuthority || _ownerRunTypes.Contains(className)
+            };
+
+            if (!fromPlayer)
             {
                 continue;
             }
@@ -358,6 +387,24 @@ public sealed class FikaTriggerSync
         }
     }
     
+    private static bool ChecksPlayer(IEnumerable<ITriggerRequirement> requirements)
+    {
+        if (requirements == null)
+        {
+            return false;
+        }
+
+        foreach (var requirement in requirements)
+        {
+            if (requirement != null && _playerRequirementTypes.Contains(ClassName(requirement.Pointer)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private static string ClassName(IntPtr pointer)
     {
         return Marshal.PtrToStringAnsi(IL2CPP.il2cpp_class_get_name(IL2CPP.il2cpp_object_get_class(pointer)));
