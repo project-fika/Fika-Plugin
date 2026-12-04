@@ -16,15 +16,24 @@ jobs:
     env:
       DOTNET_NOLOGO: true
       DOTNET_CLI_TELEMETRY_OPTOUT: true
+      GameDir: ${{ github.workspace }}/GameRefs
 
     steps:
     - name: Checkout repository
       uses: actions/checkout@v4
 
+    - name: Checkout references
+      uses: actions/checkout@v4
+      with:
+        repository: project-fika/References
+        ref: '48982'
+        path: GameRefs
+        token: ${{ secrets.REFERENCES_TOKEN }}
+
     - name: Setup dotnet
       uses: actions/setup-dotnet@v4
       with:
-        dotnet-version: '8.0.x'
+        dotnet-version: '10.0.x'
 
     - name: Install dependencies
       run: dotnet restore
