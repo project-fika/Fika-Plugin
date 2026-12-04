@@ -10,6 +10,7 @@ using EFT.BufferZone;
 using EFT.Interactive;
 using EFT.InventoryLogic;
 using EFT.SynchronizableObjects;
+using Fika.Core.Main.Components;
 using Fika.Core.Main.Utils;
 using Fika.Core.Networking;
 using Fika.Core.Networking.Packets.Generic.SubPackets;
@@ -53,6 +54,7 @@ public class FikaHostGameWorld : ClientLocalGameWorld
         gameWorld.FikaHostWorld = FikaHostWorld.Create(gameWorld);
         gameWorld.FikaHostWorld.RegisterNetworkInteractionObjects();
         Singleton<FikaHostGameWorld>.Create(gameWorld);
+        FikaTriggerSync.Create();
         return gameWorld;
     }
 
@@ -127,6 +129,7 @@ public class FikaHostGameWorld : ClientLocalGameWorld
     {
         base.Dispose();
         Singleton<FikaHostGameWorld>.Release(this);
+        FikaTriggerSync.Instance?.Dispose();
         MineManager.OnExplosion -= OnMineExplode;
         NetManagerUtils.DestroyNetManager(true);
     }

@@ -11,6 +11,7 @@ using EFT.Interactive;
 using EFT.InventoryLogic;
 using EFT.MovingPlatforms;
 using EFT.SynchronizableObjects;
+using Fika.Core.Main.Components;
 using Fika.Core.Main.Utils;
 using Fika.Core.Networking;
 using HarmonyLib;
@@ -45,6 +46,7 @@ public class FikaClientGameWorld : ClientLocalGameWorld
         gameWorld.AudioSourceCulling = gameObject.GetOrAddComponent<AudioSourceCulling>();
         gameWorld.FikaClientWorld = FikaClientWorld.Create(gameWorld);
         Singleton<FikaClientGameWorld>.Create(gameWorld);
+        FikaTriggerSync.Create();
         return gameWorld;
     }
 
@@ -138,6 +140,7 @@ public class FikaClientGameWorld : ClientLocalGameWorld
     {
         base.Dispose();
         Singleton<FikaClientGameWorld>.Release(this);
+        FikaTriggerSync.Instance?.Dispose();
         NetManagerUtils.DestroyNetManager(false);
         List<SynchronizableObject> syncObjects = [.. SynchronizableObjectLogicProcessor.GetSynchronizableObjects()];
         for (var i = 0; i < syncObjects.Count; i++)

@@ -328,6 +328,11 @@ public sealed partial class FikaClient
         FikaStoryTriggers.ReceiveUpdate(packet);
     }
 
+    private void OnTriggerEventPacketReceived(TriggerEventPacket packet)
+    {
+        FikaTriggerSync.Instance?.ReceiveTriggerEvent(packet);
+    }
+
     private void OnInraidQuestPacketReceived(InRaidQuestPacket packet)
     {
         if (_coopHandler.Players.TryGetValue(packet.NetId, out var player) && player.QuestController is ObservedQuestController controller)

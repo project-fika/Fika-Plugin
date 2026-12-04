@@ -2,6 +2,7 @@
 using EFT;
 using EFT.Ballistics;
 using EFT.HealthSystem;
+using Fika.Core.Main.Components;
 using Fika.Core.Main.Players;
 using System;
 using Il2CppInterop.Runtime.Injection;
@@ -56,7 +57,11 @@ public sealed class ObservedHostBridge : Il2CppSystem.Object, BodyPartCollider.I
 
         if (damageInfo.DamageType is EDamageType.Landmine or EDamageType.Artillery)
         {
-            _observedPlayer.HandleExplosive(damageInfo, bodyPartType, bodyPartCollider);
+            if (!FikaTriggerSync.InTriggerExplosion)
+            {
+                _observedPlayer.HandleExplosive(damageInfo, bodyPartType, bodyPartCollider);
+            }
+
             return;
         }
 

@@ -120,12 +120,6 @@ public static class FikaStoryTriggers
 
     public static void ReceiveRallyZoneTrigger(RallyZoneTriggerPacket packet)
     {
-        var world = Singleton<GameWorld>.Instance;
-        if (world == null || world.TriggersEmitter == null || !CoopHandler.TryGetCoopHandler(out var coopHandler))
-        {
-            return;
-        }
-
         foreach (var zone in UnityEngine.Object.FindObjectsOfType<TriggerRallyZone>(true))
         {
             if (zone._triggerId == packet.TriggerId)
@@ -133,12 +127,6 @@ public static class FikaStoryTriggers
                 zone._wasTriggered = true;
             }
         }
-
-        // Trigger handlers look the origin up among the alive players, so fall back to our own player
-        var origin = coopHandler.Players.TryGetValue(packet.OriginNetId, out var player) && player != null
-            ? player
-            : coopHandler.MyPlayer;
-        world.TriggersEmitter.Emit(packet.TriggerId, origin == null ? 0 : origin.RaidId);
     }
 
     private static void StartCutscene(string cutsceneId)

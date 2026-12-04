@@ -304,6 +304,7 @@ public sealed partial class FikaClient : MonoBehaviour, INetEventListener, IFika
         RegisterPacket<CutsceneEndPacket>(OnCutsceneEndPacketReceived);
         RegisterPacket<RallyZoneTriggerPacket>(OnRallyZoneTriggerPacketReceived);
         RegisterPacket<RallyZoneUpdatePacket>(OnRallyZoneUpdatePacketReceived);
+        RegisterPacket<TriggerEventPacket>(OnTriggerEventPacketReceived);
 
         RegisterReusable<WorldPacket>(OnWorldPacketReceived);
 

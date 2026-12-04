@@ -365,6 +365,16 @@ public sealed partial class FikaServer
         FikaStoryTriggers.ReceivePresence(packet);
     }
 
+    private void OnTriggerRequestPacketReceived(TriggerRequestPacket packet, NetPeer peer)
+    {
+        FikaTriggerSync.Instance?.ReceiveRequest(packet);
+    }
+
+    private void OnTriggerZonePresencePacketReceived(TriggerZonePresencePacket packet, NetPeer peer)
+    {
+        FikaTriggerSync.Instance?.ReceiveZonePresence(packet);
+    }
+
     private void OnInraidQuestPacketReceived(InRaidQuestPacket packet, NetPeer peer)
     {
         if (_coopHandler.Players.TryGetValue(packet.NetId, out var player))
