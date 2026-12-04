@@ -2045,7 +2045,7 @@ public sealed class ObservedPlayer : FikaPlayer
         DistanceDirty = true;
         OcclusionDirty = true;
         _observedCorpseCulling?.ManualUpdate();
-        if (!HealthController?.IsAlive != true)
+        if (HealthController?.IsAlive != true)
         {
             return;
         }
