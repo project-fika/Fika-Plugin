@@ -20,7 +20,7 @@ public struct ClientConfigModel
     [JsonPropertyName("allowFreeCam")]
     public bool AllowFreeCam { get; set; }
 
-    [JsonPropertyName("AllowSpectateFreeCam")]
+    [JsonPropertyName("allowSpectateFreeCam")]
     public bool AllowSpectateFreeCam { get; set; }
 
     [JsonPropertyName("allowItemSending")]
