@@ -11,6 +11,7 @@ using Fika.Core.Networking.Packets.Player.Common;
 using Fika.Core.Networking.Packets.Player.Common.SubPackets;
 using static EFT.Player;
 using Il2CppInterop.Runtime.Injection;
+using Il2CppInterop.Runtime.InteropTypes;
 
 namespace Fika.Core.Main.Components;
 
@@ -40,6 +41,9 @@ internal sealed class ReviveInteractable : InteractableObject
     private GamePlayerOwner _owner;
     private FikaPlayer _localPlayer;
     private CorpseRagdoll _ragdoll;
+    private Il2CppSystem.Delegate _stateChangedHandlers;
+    private Il2CppSystem.Delegate _physicalConditionHandlers;
+    private Il2CppSystem.Delegate _preCollisionHandlers;
 
     public static ReviveInteractable Create(ObservedPlayer observedPlayer)
     {
@@ -71,9 +75,13 @@ internal sealed class ReviveInteractable : InteractableObject
         FikaGlobals.LogInfo($"Adding ragdoll to {_observedPlayer.Profile.GetCorrectedNickname()}");
 #endif
 
-        _observedPlayer.MovementContext.ReleaseDoorIfInteractingWithOne();
-        _observedPlayer.MovementContext.OnStateChanged -= _observedPlayer.MovementContextOnStateChanged;
-        _observedPlayer.MovementContext.PhysicalConditionChanged -= _observedPlayer.ProceduralWeaponAnimation.PhysicalConditionUpdated;
+        var movementContext = _observedPlayer.MovementContext;
+        var weaponAnimation = _observedPlayer.ProceduralWeaponAnimation;
+        movementContext.ReleaseDoorIfInteractingWithOne();
+        // EFT subscribed these handlers in native code, and a -= here would build a new delegate that removes nothing
+        movementContext.OnStateChangedField = DetachHandlers(movementContext.OnStateChangedField, _observedPlayer, out _stateChangedHandlers);
+        movementContext.PhysicalConditionChangedField = DetachHandlers(movementContext.PhysicalConditionChangedField, weaponAnimation, out _physicalConditionHandlers);
+        weaponAnimation.OnPreCollisionField = DetachHandlers(weaponAnimation.OnPreCollisionField, _observedPlayer, out _preCollisionHandlers);
         _observedPlayer.EnabledAnimators = 0;
         _observedPlayer.BodyAnimatorCommon.enabled = false;
         _observedPlayer.ArmsAnimatorCommon.enabled = false;
@@ -81,8 +89,6 @@ internal sealed class ReviveInteractable : InteractableObject
         _observedPlayer.POM.Off();
         _observedPlayer.HandsController.FastForwardCurrentState();
         _observedPlayer.HandsController.OnPlayerDead();
-
-        _observedPlayer.ProceduralWeaponAnimation.OnPreCollision -= _observedPlayer.IkStoreRaw;
 
         TransformTools.SetLayersRecursively(_observedPlayer.gameObject, _ragdollLayer);
 
@@ -128,8 +134,10 @@ internal sealed class ReviveInteractable : InteractableObject
 #if DEBUG
         FikaGlobals.LogInfo($"Removing ragdoll from {_observedPlayer.Profile.GetCorrectedNickname()}");
 #endif
-        _observedPlayer.MovementContext.OnStateChanged += _observedPlayer.MovementContextOnStateChanged;
-        _observedPlayer.MovementContext.PhysicalConditionChanged += _observedPlayer.ProceduralWeaponAnimation.PhysicalConditionUpdated;
+        var movementContext = _observedPlayer.MovementContext;
+        var weaponAnimation = _observedPlayer.ProceduralWeaponAnimation;
+        movementContext.OnStateChangedField = AttachHandlers(movementContext.OnStateChangedField, _stateChangedHandlers);
+        movementContext.PhysicalConditionChangedField = AttachHandlers(movementContext.PhysicalConditionChangedField, _physicalConditionHandlers);
         _observedPlayer.EnabledAnimators = EAnimatorMask.Thirdperson | EAnimatorMask.Arms | EAnimatorMask.Procedural | EAnimatorMask.FBBIK | EAnimatorMask.IK;
         _observedPlayer.BodyAnimatorCommon.enabled = true;
         _observedPlayer.ArmsAnimatorCommon.enabled = true;
@@ -160,9 +168,40 @@ internal sealed class ReviveInteractable : InteractableObject
             PhysicsExtensions.UpdateController.UnsupportRigidbody(rb);
         }
 
-        _observedPlayer.ProceduralWeaponAnimation.OnPreCollision += _observedPlayer.IkStoreRaw;
+        weaponAnimation.OnPreCollisionField = AttachHandlers(weaponAnimation.OnPreCollisionField, _preCollisionHandlers);
+        _stateChangedHandlers = null;
+        _physicalConditionHandlers = null;
+        _preCollisionHandlers = null;
         _observedPlayer.enabled = true;
         _observedPlayer.RecalculateEquipmentParams();
+    }
+
+    private static T DetachHandlers<T>(T handlers, Il2CppObjectBase target, out Il2CppSystem.Delegate detached) where T : Il2CppSystem.Delegate
+    {
+        detached = null;
+        if (handlers == null)
+        {
+            return null;
+        }
+
+        Il2CppSystem.Delegate remaining = handlers;
+        var invocationList = handlers.GetInvocationList();
+        for (var i = 0; i < invocationList.Length; i++)
+        {
+            var handler = invocationList[i];
+            if (handler.m_target != null && handler.m_target.Pointer == target.Pointer)
+            {
+                remaining = Il2CppSystem.Delegate.Remove(remaining, handler);
+                detached = Il2CppSystem.Delegate.Combine(detached, handler);
+            }
+        }
+
+        return remaining?.Cast<T>();
+    }
+
+    private static T AttachHandlers<T>(T handlers, Il2CppSystem.Delegate attached) where T : Il2CppSystem.Delegate
+    {
+        return attached == null ? handlers : Il2CppSystem.Delegate.Combine(handlers, attached).Cast<T>();
     }
 
     private static bool CheckCorpseIsStill(bool sleeping, float timePass)

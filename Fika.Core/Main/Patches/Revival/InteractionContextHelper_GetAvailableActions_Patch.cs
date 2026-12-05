@@ -1,5 +1,4 @@
 ﻿using EFT.UI;
-using System.Linq;
 using System.Reflection;
 using EFT;
 using Fika.Core.Main.Components;
@@ -13,9 +12,7 @@ internal sealed class InteractionContextHelper_GetAvailableActions_Patch : Modul
     protected override MethodBase GetTargetMethod()
     {
         return typeof(InteractionContextHelper)
-            .GetMethods()
-            .First(x => x.Name == nameof(InteractionContextHelper.GetAvailableActions)
-                && x.GetParameters()[0].ParameterType.Equals(typeof(GamePlayerOwner)));
+            .GetMethod(nameof(InteractionContextHelper.GetAvailableActions), [typeof(GamePlayerOwner), typeof(IInteractive)]);
     }
 
     [PatchPrefix]

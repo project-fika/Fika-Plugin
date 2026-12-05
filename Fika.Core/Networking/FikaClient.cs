@@ -141,7 +141,6 @@ public sealed partial class FikaClient : MonoBehaviour, INetEventListener, IFika
     private Queue<EFT.InventoryLogic.Operations.AbstractOperation> _inventoryOperations;
     private List<int> _missingIds;
     private DateTime _startTime;
-    private Callback _handleInventoryOperationCallback;
 
     private readonly Dictionary<int, List<InventoryPacket>> _pendingInventoryPackets = [];
     private readonly Dictionary<int, CorpseSyncPacket> _pendingCorpses = [];
@@ -169,7 +168,6 @@ public sealed partial class FikaClient : MonoBehaviour, INetEventListener, IFika
         _inventoryOperations = new(8);
         _missingIds = [];
         _startTime = DateTime.Now;
-        _handleInventoryOperationCallback = new System.Action<Comfort.Common.IResult>(HandleResult);
         ObservedPlayers = [];
         PlayerAmount = 1;
 
@@ -366,9 +364,10 @@ public sealed partial class FikaClient : MonoBehaviour, INetEventListener, IFika
             {
                 return;
             }
-
-            _inventoryOperations.Dequeue()
-                .Execute(_handleInventoryOperationCallback);
+            
+            var operation = _inventoryOperations.Dequeue();
+            var controller = operation.Controller;
+            operation.Execute(new System.Action<IResult>(result => HandleResult(controller, result)));
         }
     }
 
@@ -1077,11 +1076,23 @@ public sealed partial class FikaClient : MonoBehaviour, INetEventListener, IFika
         }
     }
 
-    private void HandleResult(IResult result)
+    private void HandleResult(ItemController controller, IResult result)
     {
-        if (result.Failed)
+        if (!result.Failed)
         {
-            _logger.LogError($"Error in operation: {result.Error}");
+            return;
         }
+
+        var profileId = controller.ID;
+        foreach (var player in _coopHandler.Players.Values)
+        {
+            if (player.ProfileId == profileId)
+            {
+                _logger.LogError($"Error in operation from netId {player.NetId} ({player.Profile?.Nickname}): {result.Error}");
+                return;
+            }
+        }
+
+        _logger.LogError($"Error in operation from {controller.Name} ({profileId}): {result.Error}");
     }
 }

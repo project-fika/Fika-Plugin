@@ -101,6 +101,18 @@ public sealed class ClientHealthController : PlayerHealthController
         return false;
     }
 
+    public override void Kill(EDamageType damageType)
+    {
+        if (Player.IsYourPlayer && ReviveEnabled && CanBeDowned && !CheckIfDamageShouldInstantKill())
+        {
+            IsAlive = false;
+            NetworkSyncIsAlive(damageType);
+            return;
+        }
+
+        base.Kill(damageType);
+    }
+
     public override void SendNetworkSyncPacket(SyncHealthPacket packet)
     {
         if (packet.SyncType == SyncHealthPacket.ESyncType.IsAlive && !packet.Data.IsAlive.IsAlive)

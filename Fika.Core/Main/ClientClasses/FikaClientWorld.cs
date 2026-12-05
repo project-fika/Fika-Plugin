@@ -63,6 +63,7 @@ public class FikaClientWorld : World
     {
         UpdateLootItems(_clientGameWorld.LootItems);
         _clientGameWorld.ClientSynchronizableObjectLogicProcessor.ProcessSyncObjectPackets((SyncObjectPackets).ToIl2CppList());
+        SyncObjectPackets.Clear();
     }
 
     public void AddLootSyncStruct(EFT.LootSyncPacket syncStruct)

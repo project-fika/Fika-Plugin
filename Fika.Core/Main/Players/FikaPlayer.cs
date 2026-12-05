@@ -618,7 +618,7 @@ public class FikaPlayer : LocalPlayer
             ActiveHealthController.PauseAllEffects();
             ActiveHealthController.DisableMetabolism();
             MovementContext.IsInPronePose = true;
-            HandsController.FastForwardCurrentState();
+            HandsController?.FastForwardCurrentState();
             TrySaveLastItemInHands();
             Proceed(false, null);
             ((SimpleCharacterController)CharacterController).IsMoveIgnored = true;
@@ -1613,9 +1613,9 @@ public class FikaPlayer : LocalPlayer
             corpseSyncPacket.TriggerZones.AddRange(TriggerZones);
         }
 
-        if (HandsController.Item != null)
+        var heldItem = HandsController?.Item;
+        if (heldItem != null)
         {
-            var heldItem = HandsController.Item;
             for (var i = 0; i < FikaGlobals.WeaponSlots.Count; i++)
             {
                 var weaponSlot = FikaGlobals.WeaponSlots[i];
