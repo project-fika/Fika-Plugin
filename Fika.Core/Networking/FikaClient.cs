@@ -143,6 +143,9 @@ public sealed partial class FikaClient : MonoBehaviour, INetEventListener, IFika
     private DateTime _startTime;
     private Callback _handleInventoryOperationCallback;
 
+    private readonly Dictionary<int, List<InventoryPacket>> _pendingInventoryPackets = [];
+    private readonly Dictionary<int, CorpseSyncPacket> _pendingCorpses = [];
+
     public async Task Init()
     {
         _netClient = new(this)
@@ -592,8 +595,12 @@ public sealed partial class FikaClient : MonoBehaviour, INetEventListener, IFika
         var netId = reader.GetInt();
         if (!_coopHandler.Players.TryGetValue(netId, out var player))
         {
-            var type = reader.GetEnum<EFirearmPacketType>();
-            _logger.LogWarning($"FikaClient::HandleFirearmPacket: Received FirearmPacket, but there was no player with id {netId} for packet type {type}");
+            // The host sends packets for every player while this client is still loading or spawning them
+            if (!_coopHandler.IsPlayerPending(netId))
+            {
+                var type = reader.GetEnum<EFirearmPacketType>();
+                _logger.LogWarning($"FikaClient::HandleFirearmPacket: Received FirearmPacket, but there was no player with id {netId} for packet type {type}");
+            }
             return;
         }
 
@@ -703,8 +710,12 @@ public sealed partial class FikaClient : MonoBehaviour, INetEventListener, IFika
         var netId = reader.GetInt();
         if (!_coopHandler.Players.TryGetValue(netId, out var player))
         {
-            var type = reader.GetEnum<EPlayerPacketType>();
-            _logger.LogWarning($"FikaClient::HandlePlayerPacket: Received PlayerPacket, but there was no player with id {netId} for packet type {type}");
+            // The host sends packets for every player while this client is still loading or spawning them
+            if (!_coopHandler.IsPlayerPending(netId))
+            {
+                var type = reader.GetEnum<EPlayerPacketType>();
+                _logger.LogWarning($"FikaClient::HandlePlayerPacket: Received PlayerPacket, but there was no player with id {netId} for packet type {type}");
+            }
             return;
         }
 
@@ -820,6 +831,17 @@ public sealed partial class FikaClient : MonoBehaviour, INetEventListener, IFika
                     {
                         HandleInventoryPacket(in inventory, player);
                     }
+                    // The host took the player's snapshot before sending this, so it is applied once the player has spawned
+                    else if (_coopHandler.IsQueued(inventory.NetId))
+                    {
+                        if (!_pendingInventoryPackets.TryGetValue(inventory.NetId, out var pending))
+                        {
+                            pending = [];
+                            _pendingInventoryPackets[inventory.NetId] = pending;
+                        }
+
+                        pending.Add(inventory);
+                    }
                     break;
                 }
             case EGenericPacketType.OperationCallback:
@@ -877,12 +899,10 @@ public sealed partial class FikaClient : MonoBehaviour, INetEventListener, IFika
     public void OnPeerDisconnected(NetPeer peer, DisconnectInfo disconnectInfo)
     {
         _logger.LogInfo("[CLIENT] We disconnected because " + disconnectInfo.Reason);
+        // The client stays until the raid is rebuilt or left. Its sends are dropped while it has no host
         if (disconnectInfo.Reason is DisconnectReason.Timeout)
         {
-            NotificationManager.DisplayWarningNotification(LocaleUtils.LOST_CONNECTION.Localized());
-            MyPlayer.PacketSender.DestroyThis();
-            Destroy(this);
-            Singleton<FikaClient>.Release(this);
+            FikaReconnect.OnHostLost();
         }
 
         if (disconnectInfo.Reason is DisconnectReason.ConnectionRejected)
@@ -967,6 +987,55 @@ public sealed partial class FikaClient : MonoBehaviour, INetEventListener, IFika
         return (NetPeer)_netClient.GetPeerById(id);
     }
 
+    /// <summary>
+    ///     Apply the inventory operations that arrived while a player was waiting to spawn
+    /// </summary>
+    /// <param name="player">Player that has spawned</param>
+    public void ApplyPendingInventoryPackets(FikaPlayer player)
+    {
+        if (!_pendingInventoryPackets.Remove(player.NetId, out var pending))
+        {
+            return;
+        }
+
+        foreach (var packet in pending)
+        {
+            HandleInventoryPacket(in packet, player);
+        }
+    }
+
+    /// <summary>
+    ///     Take the newest corpse pose that arrived while a dead player was waiting to spawn
+    /// </summary>
+    /// <param name="netId">Net id of the player</param>
+    /// <param name="data">Newest corpse pose</param>
+    /// <returns>True when a pose arrived</returns>
+    public bool TryTakePendingCorpse(int netId, out CorpseSyncPacket data)
+    {
+        return _pendingCorpses.Remove(netId, out data);
+    }
+
+    private void StorePendingCorpse(CorpseSyncPacket data)
+    {
+        // The settled pose is final, and unreliable poses can arrive after it
+        if (_pendingCorpses.TryGetValue(data.Id, out var stored) && stored.Done)
+        {
+            return;
+        }
+
+        _pendingCorpses[data.Id] = data;
+    }
+
+    /// <summary>
+    ///     Drop what was kept for a player that did not spawn
+    /// </summary>
+    /// <param name="netId">Net id of the player</param>
+    public void DropPendingPackets(int netId)
+    {
+        _pendingInventoryPackets.Remove(netId);
+        _pendingCorpses.Remove(netId);
+    }
+
     private void HandleInventoryPacket(in InventoryPacket packet, FikaPlayer player)
     {
         if (packet.Descriptor == null)
@@ -985,7 +1054,7 @@ public sealed partial class FikaClient : MonoBehaviour, INetEventListener, IFika
                     var result = networkController.CreateOperationFromDescriptor(packet.Descriptor);
                     if (!result.Succeeded)
                     {
-                        _logger.LogError($"HandleInventoryPacket::Unable to process descriptor from netId {packet.NetId}, error: {result.Error}");
+                        _logger.LogError($"HandleInventoryPacket::Unable to process {packet.Descriptor.GetIl2CppType().Name} from netId {packet.NetId} ({player.Profile?.Nickname}), error: {result.Error}");
                         return;
                     }
 

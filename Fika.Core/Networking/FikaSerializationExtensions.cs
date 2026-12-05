@@ -13,9 +13,11 @@ using EFT.InventoryLogic;
 using EFT.SynchronizableObjects;
 using Fika.Core.Main.Utils;
 using Fika.Core.Networking.Packets;
+using Fika.Core.Networking.Packets.Communication;
 using Fika.Core.Networking.Packets.FirearmController;
 using Fika.Core.Networking.Packets.Generic.SubPackets;
 using Fika.Core.Networking.Packets.Player.Common.SubPackets;
+using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using static PhysicalBase;
 using static Fika.Core.Networking.Packets.World.RequestSubPackets;
 
@@ -228,6 +230,38 @@ public static class FikaSerializationExtensions
             resourceKeys.ToIl2CppList(), JobYieldPriority.Immediate, null, new Il2CppSystem.Threading.CancellationToken()).HandleExceptions();
 
         return item;
+    }
+
+    /// <summary>
+    ///     Write a list of carried quest items
+    /// </summary>
+    /// <param name="writer">Writer to write to</param>
+    /// <param name="items">Quest items to write</param>
+    public static void PutHeldQuestItems(this NetDataWriter writer, List<HeldQuestItem> items)
+    {
+        writer.Put((ushort)items.Count);
+        for (var i = 0; i < items.Count; i++)
+        {
+            writer.PutMongoID(items[i].Id);
+            writer.PutMongoID(items[i].TemplateId);
+        }
+    }
+
+    /// <summary>
+    ///     Read a list of carried quest items
+    /// </summary>
+    /// <param name="reader">Reader to read from</param>
+    /// <returns>The quest items</returns>
+    public static List<HeldQuestItem> GetHeldQuestItems(this NetDataReader reader)
+    {
+        int count = reader.GetUShort();
+        List<HeldQuestItem> items = new(count);
+        for (var i = 0; i < count; i++)
+        {
+            items.Add(new(reader.GetMongoID(), reader.GetMongoID()));
+        }
+
+        return items;
     }
 
     /// <summary>
@@ -528,11 +562,12 @@ public static class FikaSerializationExtensions
             traderService.ItemsToPay[reader.GetMongoID()] = reader.GetInt();
         }
         var uniqueAmount = reader.GetInt();
-        traderService.UniqueItems = new MongoID[uniqueAmount];
+        var uniqueItems = new Il2CppReferenceArray<MongoID>(uniqueAmount);
         for (var i = 0; i < uniqueAmount; i++)
         {
-            traderService.UniqueItems[i] = reader.GetMongoID();
+            uniqueItems[i] = reader.GetMongoID();
         }
+        traderService.UniqueItems = uniqueItems;
         var subAmount = reader.GetInt();
         traderService.SubServices = new(subAmount);
         for (var i = 0; i < subAmount; i++)
@@ -1273,6 +1308,8 @@ public static class FikaSerializationExtensions
                 return new RequestCharactersPacket(reader);
             case ERequestSubPacketType.BattlePassDocuments:
                 return new BattlePassDocumentsRequest(reader);
+            case ERequestSubPacketType.TransitPoints:
+                return new TransitPointsRequest(reader);
             default:
                 FikaGlobals.LogError("Type was outside of bounds!");
                 return null;

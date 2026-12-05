@@ -44,6 +44,9 @@ public class RequestPacket : INetSerializable
             case ERequestSubPacketType.BattlePassDocuments:
                 FikaGlobals.LogError("Type was BattlePassDocuments which should never be null!");
                 break;
+            case ERequestSubPacketType.TransitPoints:
+                FikaGlobals.LogError("Type was TransitPoints which should never be null!");
+                break;
             default:
                 FikaGlobals.LogError("Type was out of bounds!");
                 break;

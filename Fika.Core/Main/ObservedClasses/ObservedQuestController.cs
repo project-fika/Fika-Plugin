@@ -28,7 +28,8 @@ public class ObservedQuestController : QuestControllerClientLocalGame
     private Dictionary<int, List<QuestInformation>> _questsDict;
     private List<ZoneDropInformation> _zoneDrops;
     private List<string> _visitedPlaces;
-    private List<MongoID> _lootedQuestItems;
+    
+    public List<HeldQuestItem> HeldQuestItems { get; private set; }
 
     public override void Run()
     {
@@ -37,7 +38,6 @@ public class ObservedQuestController : QuestControllerClientLocalGame
             _questsDict = [];
             _zoneDrops = [];
             _visitedPlaces = [];
-            _lootedQuestItems = [];
         }
     }
 
@@ -61,12 +61,22 @@ public class ObservedQuestController : QuestControllerClientLocalGame
             return;
         }
 
-        if (packet.Type is QuestSyncPacket.EQuestSyncType.PickUpQuestItem)
+        if (packet.Type is QuestSyncPacket.EQuestSyncType.HeldQuestItems)
         {
-#if DEBUG
-            FikaGlobals.LogInfo($"Received loot quest item [{packet.ItemId}]");
-#endif
-            _lootedQuestItems.Add(packet.ItemId);
+            HeldQuestItems = packet.HeldItems;
+            return;
+        }
+
+        if (packet.Type is QuestSyncPacket.EQuestSyncType.CompletableItem)
+        {
+            // The profile sent back on a reconnect is this copy, so it has to keep the client's handbook
+            Profile.SetCompletableItemValue(packet.ItemId, packet.Completed, true);
+            return;
+        }
+
+        if (packet.Type is QuestSyncPacket.EQuestSyncType.QuestStatus)
+        {
+            ApplyQuestStatus(packet.QuestData);
             return;
         }
 
@@ -103,15 +113,35 @@ public class ObservedQuestController : QuestControllerClientLocalGame
         _zoneDrops.Add(new ZoneDropInformation(itemId, zoneId));
     }
 
+    private void ApplyQuestStatus(QuestStatusData data)
+    {
+        var questsData = Profile.QuestsData;
+        for (var i = 0; i < questsData.Count; i++)
+        {
+            var existing = questsData[i];
+            if (existing.Id == data.Id)
+            {
+                existing.Status = data.Status;
+                existing.StartTime = data.StartTime;
+                existing.StatusStartTimestamps = data.StatusStartTimestamps;
+                existing.CompletedConditions = data.CompletedConditions;
+                existing.AvailableAfter = data.AvailableAfter;
+                return;
+            }
+        }
+
+        questsData.Add(data);
+    }
+
     public bool TryGetReconnectQuestSyncPackets(out List<QuestSyncPacket> packets)
     {
-        if (_questsDict.Count == 0 && _zoneDrops.Count == 0 && _visitedPlaces.Count == 0 && _lootedQuestItems.Count == 0)
+        if (_questsDict.Count == 0 && _zoneDrops.Count == 0 && _visitedPlaces.Count == 0)
         {
             packets = null;
             return false;
         }
 
-        packets = new List<QuestSyncPacket>(_questsDict.Count + _zoneDrops.Count + _visitedPlaces.Count + _lootedQuestItems.Count);
+        packets = new List<QuestSyncPacket>(_questsDict.Count + _zoneDrops.Count + _visitedPlaces.Count);
         foreach ((var questId, var questInformation) in _questsDict)
         {
             foreach (var quest in questInformation)
@@ -143,15 +173,6 @@ public class ObservedQuestController : QuestControllerClientLocalGame
             {
                 Type = QuestSyncPacket.EQuestSyncType.PlaceVisited,
                 ZoneId = _visitedPlaces[i]
-            });
-        }
-
-        for (var i = 0; i < _lootedQuestItems.Count; i++)
-        {
-            packets.Add(new QuestSyncPacket
-            {
-                Type = QuestSyncPacket.EQuestSyncType.PickUpQuestItem,
-                ItemId = _lootedQuestItems[i]
             });
         }
 

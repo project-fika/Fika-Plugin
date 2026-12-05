@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using Comfort.Common;
 using EFT;
@@ -38,6 +39,7 @@ public sealed class ClientInventoryController : BaseInventoryController
     }
     private readonly Player _player;
     private readonly ClientInventoryOperationHandlerPool _clientInventoryOperationHandlerPool;
+    private readonly HashSet<string> _restoredCompletables = [];
 
     public ClientInventoryController(Player player, Profile profile, bool examined, bool strictSync) : base(ClassInjector.DerivedConstructorPointer<ClientInventoryController>(), player, profile, examined, strictSync)
     {
@@ -69,6 +71,29 @@ public sealed class ClientInventoryController : BaseInventoryController
         }
 
         FikaPlayer.UpdateTradersServiceData(traderId).HandleExceptions();
+    }
+
+    /// <summary>
+    ///     Skip the collect notification for a note or tape given back after a reconnect
+    /// </summary>
+    /// <param name="item">Item being given back</param>
+    public void SkipCollectNotification(Item item)
+    {
+        if (item is CompletableItem)
+        {
+            _restoredCompletables.Add(item.Id);
+        }
+    }
+
+    public override void CollectCompletableItem(CompletableItem completable)
+    {
+        // The handbook kept it through the reconnect, so collecting it again only repeats the notification
+        if (_restoredCompletables.Remove(completable.Id))
+        {
+            return;
+        }
+
+        base.CollectCompletableItem(completable);
     }
 
     public override void CallMalfunctionRepaired(Weapon weapon)

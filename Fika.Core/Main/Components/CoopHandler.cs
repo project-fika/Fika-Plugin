@@ -135,6 +135,43 @@ public class CoopHandler : MonoBehaviour
         return FikaBackendUtils.GroupId;
     }
 
+    /// <summary>
+    ///     Check whether packets for a player that does not exist here are expected
+    /// </summary>
+    /// <param name="netId">Net id of the player</param>
+    /// <returns>True while the raid is still loading or the player waits in the spawn queue</returns>
+    public bool IsPlayerPending(int netId)
+    {
+        return !ShouldSync || _queuedPlayers.Contains(netId);
+    }
+
+    /// <summary>
+    ///     Check whether a player waits in the spawn queue
+    /// </summary>
+    /// <param name="netId">Net id of the player</param>
+    /// <returns>True when the player is queued</returns>
+    public bool IsQueued(int netId)
+    {
+        return _queuedPlayers.Contains(netId);
+    }
+
+    private void DropPendingPackets(int netId)
+    {
+        if (_isClient)
+        {
+            Singleton<FikaClient>.Instance.DropPendingPackets(netId);
+        }
+    }
+
+    private static void PoseCorpse(EFT.Interactive.ObservedCorpse corpse, CorpseTransformSyncs transforms, bool settled)
+    {
+        corpse.ApplyTransformSyncs(ref transforms);
+        if (settled)
+        {
+            corpse.CompleteNetworkSync();
+        }
+    }
+
     public void CleanUpForTransit()
     {
         ShouldSync = false;
@@ -308,6 +345,7 @@ public class CoopHandler : MonoBehaviour
         {
             _logger.LogError("SpawnPlayer: Profile was null!");
             _queuedPlayers.Remove(spawnObject.NetId);
+            DropPendingPackets(spawnObject.NetId);
             return;
         }
 
@@ -315,6 +353,7 @@ public class CoopHandler : MonoBehaviour
         {
             if (player.ProfileId == spawnObject.Profile.ProfileId)
             {
+                DropPendingPackets(spawnObject.NetId);
                 return;
             }
         }
@@ -323,6 +362,7 @@ public class CoopHandler : MonoBehaviour
         if (allPrefabPaths.Length == 0)
         {
             _logger.LogError($"SpawnPlayer::{spawnObject.Profile.Info.Nickname}::PrefabPaths are empty!");
+            DropPendingPackets(spawnObject.NetId);
             return;
         }
 
@@ -348,6 +388,25 @@ public class CoopHandler : MonoBehaviour
         {
             otherPlayer.OnDead(EDamageType.Undefined);
             otherPlayer.NetworkHealthController.IsAlive = false;
+
+            if (Singleton<GameWorld>.Instance.ObservedPlayersCorpses.TryGetValue(otherPlayer.NetId, out var corpse))
+            {
+                // A pose that arrived while the player waited to spawn is newer than the one sent with it
+                if (_isClient && Singleton<FikaClient>.Instance.TryTakePendingCorpse(spawnObject.NetId, out var latest))
+                {
+                    PoseCorpse(corpse, latest.TransformSyncs, latest.Done);
+                }
+                else if (spawnObject.CorpseTransforms.HasValue)
+                {
+                    PoseCorpse(corpse, spawnObject.CorpseTransforms.Value, spawnObject.CorpseSettled);
+                }
+            }
+
+            DropPendingPackets(spawnObject.NetId);
+        }
+        else if (_isClient)
+        {
+            Singleton<FikaClient>.Instance.ApplyPendingInventoryPackets(otherPlayer);
         }
 
         if (FikaBackendUtils.IsServer)
@@ -375,7 +434,7 @@ public class CoopHandler : MonoBehaviour
     }
 
     public void QueueProfile(Profile profile, byte[] healthByteArray, Vector3 position, int netId, bool isAlive, bool isAI, MongoID firstId, ushort firstOperationId, bool isZombie, MongoID? itemId,
-        EHandsControllerType controllerType = EHandsControllerType.None)
+        EHandsControllerType controllerType = EHandsControllerType.None, CorpseTransformSyncs? corpseTransforms = null, bool corpseSettled = true)
     {
         var gameWorld = Singleton<GameWorld>.Instance;
         if (gameWorld == null)
@@ -414,6 +473,8 @@ public class CoopHandler : MonoBehaviour
         {
             spawnObject.HealthBytes = healthByteArray;
         }
+        spawnObject.CorpseTransforms = corpseTransforms;
+        spawnObject.CorpseSettled = corpseSettled;
         _spawnQueue.Enqueue(spawnObject);
     }
 
@@ -435,8 +496,8 @@ public class CoopHandler : MonoBehaviour
         }
 
         var gameWorld = Singleton<GameWorld>.Instance;
-
-        if (isAi) // spawn underground until everyone has loaded the AI
+        
+        if (isAi && spawnObject.IsAlive)
         {
             position = new(0f, -5000f, 0f);
         }
@@ -634,5 +695,7 @@ public class CoopHandler : MonoBehaviour
         public bool IsStationary;
         public byte[] HealthBytes;
         public bool IsZombie = isZombie;
+        public CorpseTransformSyncs? CorpseTransforms;
+        public bool CorpseSettled = true;
     }
 }

@@ -23,6 +23,8 @@ public sealed class ReconnectPacket : INetSerializable
     public Dictionary<int, byte> LampStates;
     public Dictionary<int, Vector3> WindowBreakerStates;
     public List<QuestSyncPacket> QuestSyncPackets;
+    public SessionStatsPacket SessionStats;
+    public List<HeldQuestItem> QuestItems;
 
     public void Deserialize(NetDataReader reader)
     {
@@ -59,6 +61,12 @@ public sealed class ReconnectPacket : INetSerializable
                     {
                         QuestSyncPackets.Add(reader.Get<QuestSyncPacket>());
                     }
+                    break;
+                case EReconnectDataType.SessionStats:
+                    SessionStats = reader.Get<SessionStatsPacket>();
+                    break;
+                case EReconnectDataType.QuestItems:
+                    QuestItems = reader.GetHeldQuestItems();
                     break;
             }
         }
@@ -100,6 +108,12 @@ public sealed class ReconnectPacket : INetSerializable
                         writer.Put(QuestSyncPackets[i]);
                     }
                     break;
+                case EReconnectDataType.SessionStats:
+                    writer.Put(SessionStats);
+                    break;
+                case EReconnectDataType.QuestItems:
+                    writer.PutHeldQuestItems(QuestItems);
+                    break;
             }
         }
     }
@@ -112,6 +126,8 @@ public sealed class ReconnectPacket : INetSerializable
         Windows,
         OwnCharacter,
         Quests,
+        SessionStats,
+        QuestItems,
         Finished
     }
 }

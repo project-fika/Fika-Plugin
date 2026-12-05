@@ -140,6 +140,19 @@ public class FikaCommands
         }
     }
 
+    [ConsoleCommand("dropConnection", description: "Drops every packet to and from the host until the connection times out")]
+    public static void DropConnection()
+    {
+        if (!CheckForGame() || !FikaBackendUtils.IsClient)
+        {
+            return;
+        }
+
+        var client = Singleton<FikaClient>.Instance;
+        client.NetClient.SimulationPacketLossChance = 100;
+        client.NetClient.SimulatePacketLoss = true;
+    }
+
     [ConsoleCommand("setDowned", description: "Sets local player to downed/not downed")]
     public static void SetDowned([ConsoleArgument(true, "if downed or not")] bool downed)
     {

@@ -33,5 +33,10 @@ public enum ERequestSubPacketType : byte
     /// <summary>
     /// Request the battle pass documents the host has spawned for a player.
     /// </summary>
-    BattlePassDocuments
+    BattlePassDocuments,
+
+    /// <summary>
+    /// Request the active transit points for a player.
+    /// </summary>
+    TransitPoints
 }

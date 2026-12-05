@@ -24,6 +24,7 @@ using Fika.Core.Networking.Packets.Generic;
 using Fika.Core.Networking.Packets.Generic.SubPackets;
 using Fika.Core.Networking.Packets.Player;
 using Fika.Core.Networking.Packets.Player.Common;
+using Fika.Core.Networking.Packets.Player.Common.SubPackets;
 using Fika.Core.Networking.Packets.World;
 using System;
 using System.Collections.Generic;
@@ -117,6 +118,14 @@ public sealed partial class FikaServer
     public void ClearQuestSyncs()
     {
         _pendingQuestSyncs.Clear();
+        _sessionStats.Clear();
+    }
+
+    private readonly Dictionary<string, SessionStatsPacket> _sessionStats = [];
+
+    private void OnSessionStatsPacketReceived(SessionStatsPacket packet, NetPeer peer)
+    {
+        _sessionStats[packet.ProfileId] = packet;
     }
 
     private void ApplyQuestSync(FikaPlayer player, QuestSyncPacket packet)
@@ -270,7 +279,12 @@ public sealed partial class FikaServer
     {
         if (_coopHandler.Players.TryGetValue(packet.NetId, out var player) && player is ObservedPlayer observedPlayer)
         {
-            observedPlayer.HealthBar.RemoveAllActiveEffects();
+            // A headless host has no health bars
+            if (observedPlayer.HealthBar != null)
+            {
+                observedPlayer.HealthBar.RemoveAllActiveEffects();
+            }
+
             observedPlayer.Snapshotter.Clear();
             return;
         }
@@ -586,6 +600,13 @@ public sealed partial class FikaServer
 #if DEBUG
                         _logger.LogInfo($"Found player to send back: {observedPlayer.Profile.GetCorrectedNickname()}");
 #endif
+                        ObservedInventoryController.ClearActiveEvents(observedPlayer.InventoryController);
+                        // The rejoined player spawns with empty hands. Otherwise its drop packet starts a holster here that never finishes and blocks the weapon
+                        observedPlayer.SpawnHandsController(EHandsControllerType.Empty, default, false);
+                        // The other clients would keep showing the weapon it held before the drop
+                        ProceedPacket emptyHands = new(default, default, 0f, 0, EProceedType.EmptyHands, false);
+                        SendPlayerPacket(in emptyHands, observedPlayer.NetId, DeliveryMethod.ReliableOrdered, peerToIgnore: peer);
+
                         ReconnectPacket ownCharacterPacket = new()
                         {
                             Type = EReconnectDataType.OwnCharacter,
@@ -596,6 +617,30 @@ public sealed partial class FikaServer
                         };
 
                         SendDataToPeer(ref ownCharacterPacket, DeliveryMethod.ReliableOrdered, peer);
+
+                        // Sent with the character because the client applies them when its player starts its session
+                        if (_sessionStats.TryGetValue(packet.ProfileId, out var sessionStats))
+                        {
+                            ReconnectPacket sessionStatsPacket = new()
+                            {
+                                Type = EReconnectDataType.SessionStats,
+                                SessionStats = sessionStats
+                            };
+
+                            SendDataToPeer(ref sessionStatsPacket, DeliveryMethod.ReliableOrdered, peer);
+                        }
+
+                        // Sent with the character because the client gives them back before its quest loot spawns
+                        if (observedPlayer.QuestController is ObservedQuestController questController && questController.HeldQuestItems != null)
+                        {
+                            ReconnectPacket questItemsPacket = new()
+                            {
+                                Type = EReconnectDataType.QuestItems,
+                                QuestItems = questController.HeldQuestItems
+                            };
+
+                            SendDataToPeer(ref questItemsPacket, DeliveryMethod.ReliableOrdered, peer);
+                        }
 
                         break;
                     }
@@ -625,6 +670,9 @@ public sealed partial class FikaServer
 
                 SendDataToPeer(ref throwablePacket, DeliveryMethod.ReliableOrdered, peer);
             }
+
+            // Tripwires and airdrops are only sent when they appear, and an airdrop crate has to exist before its door state below
+            SendSyncObjectsToPeer(peer);
 
             List<WorldInteractiveObject.InteractiveObjectStatusInfo> interactivesData = [];
             foreach (var interactiveObject in gameWorld.World._interactableObjectsForNetSync)
@@ -720,8 +768,9 @@ public sealed partial class FikaServer
                     playerInfoPacket.IsStationary = player.MovementContext.IsStationaryWeaponInHands;
                 }
 
+                var corpseTransforms = SendCharacterPacket.CaptureCorpse(player, out var corpseSettled);
                 var characterPacket = new SendCharacterPacket(playerInfoPacket, player.HealthController.IsAlive,
-                    player.IsAI, player.Position, player.NetId);
+                    player.IsAI, player.Position, player.NetId, corpseTransforms, corpseSettled);
 
                 SendGenericPacketToPeer(in characterPacket, DeliveryMethod.ReliableOrdered, peer);
             }
@@ -772,6 +821,11 @@ public sealed partial class FikaServer
 
                     break;
                 }
+            }
+
+            if (FikaGlobals.FikaGame?.GameController is HostGameController hostGameController)
+            {
+                hostGameController.SendBtrSpawn(peer);
             }
 
             ReconnectPacket finishPacket = new()

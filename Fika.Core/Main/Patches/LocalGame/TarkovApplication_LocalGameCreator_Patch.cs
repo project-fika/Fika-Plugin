@@ -62,10 +62,11 @@ public sealed class TarkovApplication_LocalGameCreator_Patch : ModulePatch
         RaidSettings raidSettings, InputTree inputTree, GameDateTime localGameDateTime, float fixedDeltaTime,
         ClientMetricsEvents metricsEvents, ClientMetricsConfig metricsConfig,
         GameWorld gameWorld, MainMenuShowOperation menuOperation,
-        CompositeDisposable unsubscriber, BundleLock bundleLock)
+        CompositeDisposable unsubscriber, BundleLock bundleLock, bool fastRejoin = false)
     {
         var isServer = FikaBackendUtils.IsServer;
         var isTransit = FikaBackendUtils.IsTransit;
+        FikaReconnect.OnGameCreated(metricsEvents, metricsConfig);
 
         if (FikaPlugin.Instance.Settings.NoAI.Value)
         {
@@ -208,6 +209,7 @@ public sealed class TarkovApplication_LocalGameCreator_Patch : ModulePatch
             new ClientMetricsCollector(metricsConfig, instance), localRaidSettings, raidSettings);
 
         startHandler.CoopGame = coopGame;
+        coopGame.GameController.IsFastRejoin = fastRejoin;
 
         Singleton<AbstractGame>.Create(coopGame);
         unsubscriber.AddDisposable(coopGame.Cast<AbstractGame>());
@@ -227,10 +229,17 @@ public sealed class TarkovApplication_LocalGameCreator_Patch : ModulePatch
         }
 
         await coopGame.InitPlayer(raidSettings.BotSettings);
-        UnityEngine.Object.DestroyImmediate(MonoBehaviourSingleton<MenuUI>.Instance.gameObject);
+        // A fast reconnect builds the game inside the raid and the menu doesn't exist there anymore
+        if (MonoBehaviourSingleton<MenuUI>.Instantiated)
+        {
+            UnityEngine.Object.DestroyImmediate(MonoBehaviourSingleton<MenuUI>.Instance.gameObject);
+        }
         menuOperation?.Unsubscribe();
         bundleLock.MaxConcurrentOperations = FikaPlugin.Instance.Settings.MaxBundleLock.Value;
-        gameWorld.OnGameStarted();
+        if (!fastRejoin)
+        {
+            gameWorld.OnGameStarted();
+        }
         updater.Dispose();
 
         if (FikaBackendUtils.IsSpectator)
@@ -269,6 +278,13 @@ public sealed class TarkovApplication_LocalGameCreator_Patch : ModulePatch
 
         public void HandleStop(Result<ExitStatus, Il2CppSystem.TimeSpan, ClientMetrics> result)
         {
+            var raidProfile = CoopGame?.Profile;
+            var sessionProfile = raidProfile == null ? null : raidProfile.Id == _pmcProfile.Id ? _pmcProfile : _scavProfile;
+            if (sessionProfile != null && sessionProfile.Id == raidProfile.Id)
+            {
+                sessionProfile.EftStats = raidProfile.EftStats;
+            }
+
             _tarkovApplication.OnGameEnd(_pmcProfile.Id, _scavProfile, _location, result);
         }
 

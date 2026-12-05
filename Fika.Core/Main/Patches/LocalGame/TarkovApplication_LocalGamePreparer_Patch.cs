@@ -3,6 +3,7 @@ using System;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Reflection;
+using Comfort.Common;
 using EFT;
 using EFT.Communications;
 using Fika.Core.Main.Utils;
@@ -10,6 +11,7 @@ using Fika.Core.Networking;
 using Fika.Core.Networking.Http;
 using Fika.Core.Networking.Models;
 using Fika.Core.UI.Models;
+using SPTushonka.Reflection.Il2Cpp;
 using SPTushonka.Reflection.Patching;
 
 namespace Fika.Core.Main.Patches.LocalGame;
@@ -39,6 +41,59 @@ public sealed class TarkovApplication_LocalGamePreparer_Patch : ModulePatch
         {
             FikaGlobals.LogError($"LocalGameMatching: {ex}");
         }
+    }
+
+    [PatchPostfix]
+    public static void Postfix(Il2CppSystem.Threading.Tasks.Task __result)
+    {
+        if (FikaBackendUtils.IsTutorial || FikaBackendUtils.IsTransit || __result == null)
+        {
+            return;
+        }
+
+        // Disposing the game world on cancel resets the client type, so it is read before the matching runs
+        _ = LeaveIfCancelled(__result, FikaBackendUtils.IsServer);
+    }
+
+    private static async Task LeaveIfCancelled(Il2CppSystem.Threading.Tasks.Task matching, bool isServer)
+    {
+        try
+        {
+            await matching.AsManaged();
+            return;
+        }
+        catch (Exception)
+        {
+            // A game that was created stops itself and tells the server
+            if (FikaGlobals.FikaGame != null)
+            {
+                return;
+            }
+        }
+
+        // Backing out of the loading screen ends the matching before a game exists. The host's pinger would keep its
+        // match listed on the server with nobody in it
+        Logger.LogInfo("Raid loading was cancelled, leaving the match");
+        if (isServer)
+        {
+            NetManagerUtils.StopPinger();
+        }
+
+        try
+        {
+            FikaRequestHandler.RaidLeave(new PlayerLeftRequest(FikaBackendUtils.Profile.ProfileId));
+        }
+        catch (Exception ex)
+        {
+            FikaGlobals.LogError($"Unable to leave the cancelled match: {ex.Message}");
+        }
+
+        if (isServer ? Singleton<FikaServer>.Instantiated : Singleton<FikaClient>.Instantiated)
+        {
+            NetManagerUtils.DestroyNetManager(isServer);
+        }
+
+        FikaBackendUtils.CleanUpVariables();
     }
 
     private static async Task PrepareRaid(TarkovApplication __instance)

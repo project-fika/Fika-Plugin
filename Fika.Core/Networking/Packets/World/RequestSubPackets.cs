@@ -426,8 +426,9 @@ public static class RequestSubPackets
                             playerInfoPacket.IsStationary = fikaPlayer.MovementContext.IsStationaryWeaponInHands;
                         }
 
+                        var corpseTransforms = SendCharacterPacket.CaptureCorpse(fikaPlayer, out var corpseSettled);
                         var packet = new SendCharacterPacket(playerInfoPacket, fikaPlayer.HealthController.IsAlive,
-                            fikaPlayer.IsAI, fikaPlayer.Transform.position, fikaPlayer.NetId);
+                            fikaPlayer.IsAI, fikaPlayer.Transform.position, fikaPlayer.NetId, corpseTransforms, corpseSettled);
 
                         server.SendGenericPacketToPeer(in packet, DeliveryMethod.ReliableOrdered, peer);
                     }
@@ -456,12 +457,52 @@ public static class RequestSubPackets
         }
     }
 
+    public class TransitPointsRequest : IRequestPacket
+    {
+        public int NetId;
+
+        public TransitPointsRequest()
+        {
+
+        }
+
+        public TransitPointsRequest(NetDataReader reader)
+        {
+            NetId = reader.GetInt();
+        }
+
+        public void HandleRequest(NetPeer peer, FikaServer server)
+        {
+            if (!server.CoopHandler.Players.TryGetValue(NetId, out var player))
+            {
+                FikaGlobals.LogWarning($"TransitPointsRequest: no player with netId {NetId}");
+                return;
+            }
+
+            if (FikaGlobals.FikaGame?.GameController is HostGameController hostGameController)
+            {
+                hostGameController.SendTransitPoints([player], peer);
+            }
+        }
+        
+        public void HandleResponse()
+        {
+            // Do nothing
+        }
+
+        public void Serialize(NetDataWriter writer)
+        {
+            writer.Put(NetId);
+        }
+    }
+
     public class BattlePassDocumentsRequest : IRequestPacket
     {
         public int NetId;
         public int Remaining;
         public List<int> Indices;
         public List<Item> Items;
+        public List<Placement> Placements;
 
         public BattlePassDocumentsRequest()
         {
@@ -485,7 +526,23 @@ public static class RequestSubPackets
                 Indices.Add(reader.GetInt());
                 Items.Add(reader.GetItem());
             }
+
+            if (reader.GetBool())
+            {
+                Placements = new(amount);
+                for (var i = 0; i < amount; i++)
+                {
+                    Placements.Add(new(reader.GetUnmanaged<Vector3>(), reader.GetUnmanaged<Vector3>()));
+                }
+            }
         }
+
+        /// <summary>
+        ///     Where a document lies in the host's world
+        /// </summary>
+        /// <param name="Position">World position</param>
+        /// <param name="Rotation">World rotation in euler angles</param>
+        public readonly record struct Placement(Vector3 Position, Vector3 Rotation);
 
         public void HandleRequest(NetPeer peer, FikaServer server)
         {
@@ -512,7 +569,12 @@ public static class RequestSubPackets
                 yield break;
             }
 
-            if (!server.BattlePassDocuments.TryGetValue(netId, out var response))
+            if (server.BattlePassDocuments.TryGetValue(netId, out var response))
+            {
+                // A reconnecting player only gets back the documents nobody is carrying
+                response = OnlyInWorld(response);
+            }
+            else
             {
                 var gameWorld = Singleton<GameWorld>.Instance;
                 response = new()
@@ -543,7 +605,41 @@ public static class RequestSubPackets
 
             server.SendDataToPeer(ref packet, DeliveryMethod.ReliableOrdered, peer);
         }
-        
+
+        // A document can be picked up and dropped again, so it goes back where the host has it
+        private static BattlePassDocumentsRequest OnlyInWorld(BattlePassDocumentsRequest rolled)
+        {
+            var lootList = Singleton<GameWorld>.Instance.LootList;
+            Dictionary<string, Transform> looseItems = [];
+            for (var i = 0; i < lootList.Count; i++)
+            {
+                if (lootList[i] is LootItem lootItem && lootItem.Item != null)
+                {
+                    looseItems[lootItem.Item.Id] = lootItem.transform;
+                }
+            }
+
+            BattlePassDocumentsRequest inWorld = new()
+            {
+                NetId = rolled.NetId,
+                Indices = [],
+                Items = [],
+                Placements = []
+            };
+
+            for (var i = 0; i < rolled.Items.Count; i++)
+            {
+                if (looseItems.TryGetValue(rolled.Items[i].Id, out var transform))
+                {
+                    inWorld.Indices.Add(rolled.Indices[i]);
+                    inWorld.Items.Add(rolled.Items[i]);
+                    inWorld.Placements.Add(new(transform.position, transform.rotation.eulerAngles));
+                }
+            }
+
+            return inWorld;
+        }
+
         private static List<int> SelectDocuments(GameWorld gameWorld, int count)
         {
             var documents = gameWorld._battlePassDocumentLootItems;
@@ -587,7 +683,8 @@ public static class RequestSubPackets
             var profileId = gameWorld.MainPlayer.ProfileId;
             for (var i = 0; i < Items.Count; i++)
             {
-                gameWorld.SpawnBattlePassDocument(documents[Indices[i]], Items[i], profileId);
+                var placement = Placements?[i];
+                gameWorld.SpawnBattlePassDocument(documents[Indices[i]], Items[i], profileId, placement?.Position, placement?.Rotation);
             }
 
             FikaGlobals.LogInfo($"Spawned {Items.Count} battle pass documents from the host");
@@ -607,6 +704,16 @@ public static class RequestSubPackets
             {
                 writer.Put(Indices[i]);
                 writer.PutItem(Items[i]);
+            }
+
+            writer.Put(Placements != null);
+            if (Placements != null)
+            {
+                for (var i = 0; i < Placements.Count; i++)
+                {
+                    writer.PutUnmanaged(Placements[i].Position);
+                    writer.PutUnmanaged(Placements[i].Rotation);
+                }
             }
         }
     }

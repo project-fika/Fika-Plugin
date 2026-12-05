@@ -286,6 +286,12 @@ public class HostGameController : BaseGameController, IBotGame
         if (_server.NetServer.ConnectedPeersCount > 0)
         {
             await WaitForPlayersToLoadBotProfile(netId);
+
+            // The last client leaving during the wait ends a headless raid, and the player pools are gone by now
+            if (_coopHandler == null || _abstractGame.Status is GameStatus.Stopping or GameStatus.Stopped)
+            {
+                return null;
+            }
         }
 
         fikaBot = await FikaBot.CreateBot(_gameWorld, netId, position, Quaternion.identity, "Player",
@@ -323,10 +329,6 @@ public class HostGameController : BaseGameController, IBotGame
         if (_botQueue.ContainsKey(netId))
         {
             _botQueue[netId]++;
-        }
-        else
-        {
-            Logger.LogError($"IncreaseLoadedPlayers::Could not find netId {netId}!");
         }
     }
 
@@ -757,48 +759,10 @@ public class HostGameController : BaseGameController, IBotGame
             coopGame.Profile.Info.Side, coopGame.GameTimer.EscapeTimeSeconds(),
             exfilPoints, secretExfilPoints);
 
-        if (TransitController.Exist(out FikaHostTransitController transitController))
+        if (_gameWorld.TransitController is FikaHostTransitController transitController)
         {
             transitController.Init();
-            foreach (var activePlayer in CoopHandler.HumanPlayers)
-            {
-                var initEvent = new TransitInitEvent
-                {
-                    PlayerRaidId = activePlayer.RaidId,
-                    Points = ActiveTransitPoints(transitController),
-                    CompletedQuestRequirementMetByPointId = CompletedQuestRequirements(activePlayer),
-                    TransitionCount = (ushort)transitController._localRaidSettings.transition.transitionCount,
-                    EventPlayer = transitController.IsEvent
-                };
-
-                var writer = NetworkUtils.EventDataWriter;
-                writer.Reset();
-                initEvent.Serialize(ref writer);
-                writer.Flush();
-
-                var syncPacket = new SyncEventPacket
-                {
-                    Type = 0,
-                    Data = new byte[writer.BytesWritten]
-                };
-                Array.Copy(writer.Buffer, syncPacket.Data, writer.BytesWritten);
-                _server.SendData(ref syncPacket, DeliveryMethod.ReliableOrdered);
-
-                var updateEvent = new TransitUpdateEvent
-                {
-                    PlayerRaidId = activePlayer.RaidId,
-                    EventOnly = transitController.IsEvent,
-                    Points = ActiveTransitPoints(transitController)
-                };
-
-                writer.Reset();
-                updateEvent.Serialize(ref writer);
-                writer.Flush();
-
-                syncPacket.Type = 1;
-                Array.Copy(writer.Buffer, syncPacket.Data, writer.BytesWritten);
-                _server.SendData(ref syncPacket, DeliveryMethod.ReliableOrdered);
-            }
+            SendTransitPoints(CoopHandler.HumanPlayers);
         }
 
         if (Location.EventTrapsData != null)
@@ -813,6 +777,105 @@ public class HostGameController : BaseGameController, IBotGame
         _botsController.Bots.CheckActivation();
 
         ConsoleScreen.ApplyStartCommands();
+    }
+
+    /// <summary>
+    ///     Send the active transit points to clients
+    /// </summary>
+    /// <param name="players">Players to send the points for</param>
+    /// <param name="peer">Client to send them to, or null for every client</param>
+    public void SendTransitPoints(IEnumerable<FikaPlayer> players, NetPeer peer = null)
+    {
+        if (!TryGetTransitSyncData(out var transitController, out var transitionCount, out var isEvent))
+        {
+            return;
+        }
+
+        var points = ActiveTransitPoints(transitController);
+        foreach (var player in players)
+        {
+            var initEvent = new TransitInitEvent
+            {
+                PlayerRaidId = player.RaidId,
+                Points = points,
+                CompletedQuestRequirementMetByPointId = CompletedQuestRequirements(player),
+                TransitionCount = (ushort)transitionCount,
+                EventPlayer = isEvent
+            };
+            SendTransitEvent(0, initEvent.Serialize, peer);
+
+            var updateEvent = new TransitUpdateEvent
+            {
+                PlayerRaidId = player.RaidId,
+                EventOnly = isEvent,
+                Points = points
+            };
+            SendTransitEvent(1, updateEvent.Serialize, peer);
+        }
+    }
+
+    /// <summary>
+    ///     Get the transit controller and the raid's transit state
+    /// </summary>
+    /// <param name="transitController">Transit controller of the raid</param>
+    /// <param name="transitionCount">Number of transits made before this raid</param>
+    /// <param name="isEvent">True when the raid is an event transit</param>
+    /// <returns>True when transits are enabled</returns>
+    protected virtual bool TryGetTransitSyncData(out EFT.TransitController transitController, out int transitionCount, out bool isEvent)
+    {
+        if (_gameWorld.TransitController is FikaHostTransitController hostTransitController)
+        {
+            transitController = hostTransitController;
+            transitionCount = hostTransitController._localRaidSettings.transition.transitionCount;
+            isEvent = hostTransitController.IsEvent;
+            return true;
+        }
+
+        transitController = null;
+        transitionCount = 0;
+        isEvent = false;
+        return false;
+    }
+
+    /// <summary>
+    ///     Send the BTR to a client that joined after it spawned
+    /// </summary>
+    /// <param name="peer">Client to send it to</param>
+    public void SendBtrSpawn(NetPeer peer)
+    {
+        var btrView = _gameWorld.BtrController?.BtrView;
+        if (!BtrSpawnRaidId.HasValue || btrView == null)
+        {
+            return;
+        }
+
+        var packet = new SpawnBTRPacket(btrView.transform.position, btrView.transform.rotation, BtrSpawnRaidId.Value);
+        _server.SendGenericPacketToPeer(in packet, DeliveryMethod.ReliableOrdered, peer);
+    }
+
+    private delegate void SerializeEvent(ref IBitWriterStream writer);
+
+    private void SendTransitEvent(byte type, SerializeEvent serialize, NetPeer peer)
+    {
+        var writer = NetworkUtils.EventDataWriter;
+        writer.Reset();
+        serialize(ref writer);
+        writer.Flush();
+
+        var syncPacket = new SyncEventPacket
+        {
+            Type = type,
+            Data = new byte[writer.BytesWritten]
+        };
+        Array.Copy(writer.Buffer, syncPacket.Data, writer.BytesWritten);
+        if (peer == null)
+        {
+            _server.SendData(ref syncPacket, DeliveryMethod.ReliableOrdered);
+        }
+        else
+        {
+            _server.SendDataToPeer(ref syncPacket, DeliveryMethod.ReliableOrdered, peer);
+        }
     }
 
     private Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppReferenceArray<LocationSettings.Location.TransitParameters> TransitParameters()
@@ -1026,7 +1089,7 @@ public class HostGameController : BaseGameController, IBotGame
             for (var i = 0; i < gameWorld.LootList.Count; i++)
             {
                 var item = gameWorld.LootList[i];
-                if (item is LootItem lootItem && (item is not Corpse or ObservedCorpse))
+                if (item is LootItem lootItem and not Corpse && !IsPersonalLoot(lootItem))
                 {
                     list.Add(SerializeLootItem(lootItem, gameWorld));
                 }
@@ -1062,6 +1125,10 @@ public class HostGameController : BaseGameController, IBotGame
                 }
             }
             list.Sort(LootCompare);
+
+            // The client sorts these into its own lists and spawns them for its own profile. Document rolls refer to positions in that list
+            List<JsonLootItem> personalLoot = [.. gameWorld._questLootItems, .. gameWorld._battlePassDocumentLootItems];
+            list.InsertRange(0, personalLoot);
 
             var lootDescriptor = ItemBinarySerializer.SerializeLootData((list).ToIl2CppList(), FikaGlobals.SearchControllerSerializer);
             _writer.PutEFTLootDataDescriptor(lootDescriptor);
@@ -1111,6 +1178,18 @@ public class HostGameController : BaseGameController, IBotGame
             Shift = lootItem.Shift,
             PlatformId = num
         };
+    }
+
+    // Quest items and battle pass documents are copies spawned for one player
+    private static bool IsPersonalLoot(LootItem lootItem)
+    {
+        if (lootItem.Item.QuestItem)
+        {
+            return true;
+        }
+
+        var validProfiles = lootItem.ValidProfiles;
+        return validProfiles != null && validProfiles.Length > 0;
     }
 
     private int LootCompare(JsonLootItem a, JsonLootItem b)

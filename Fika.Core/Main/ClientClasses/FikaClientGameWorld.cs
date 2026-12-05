@@ -12,6 +12,7 @@ using EFT.InventoryLogic;
 using EFT.MovingPlatforms;
 using EFT.SynchronizableObjects;
 using Fika.Core.Main.Components;
+using Fika.Core.Main.FreeCamera;
 using Fika.Core.Main.Utils;
 using Fika.Core.Networking;
 using HarmonyLib;
@@ -48,6 +49,72 @@ public class FikaClientGameWorld : ClientLocalGameWorld
         Singleton<FikaClientGameWorld>.Create(gameWorld);
         FikaTriggerSync.Create();
         return gameWorld;
+    }
+
+    /// <summary>
+    ///     Unregister every player so a rebuilt game can register the same profiles again
+    /// </summary>
+    public void UnregisterAllPlayers()
+    {
+        var players = RegisteredPlayers;
+        for (var i = players.Count - 1; i >= 0; i--)
+        {
+            UnregisterPlayer(players[i]);
+        }
+
+        // The spawn queue skips every profile in here, so the players the host sends again would never spawn
+        _allPlayersEverExistedByRaidId.Clear();
+        _allPlayersEverExistedByProfileId.Clear();
+        // Keyed by net id, so a player the host sends again as dead would fail to create its corpse
+        ObservedPlayersCorpses.Clear();
+    }
+
+    /// <summary>
+    ///     Clear what a rebuilt game creates again. The map, its pools and its bundles stay loaded
+    /// </summary>
+    public void PrepareForFastRejoin()
+    {
+        // It sends through the client that is destroyed next
+        FikaClientWorld.enabled = false;
+
+        MainPlayer = null;
+        DestroyAllLoot();
+        // The host's loot fills these again, and document rolls refer to positions in the second one
+        _questLootItems.Clear();
+        _battlePassDocumentLootItems.Clear();
+        SynchronizableObjectLogicProcessor?.ClearActiveData();
+        // Disposing the controller leaves its BTR in the scene, and the host sends the BTR again
+        var btrView = BtrController?.BtrView;
+        BtrController?.Dispose();
+        BtrController = null;
+        if (btrView != null)
+        {
+            Destroy(btrView.gameObject);
+        }
+        CutscenesClientController?.Dispose();
+        // The rebuilt game creates a new one, and this one's audio culling would keep reading the radios after the raid
+        ClientBroadcastSyncController?.Dispose();
+        ClientBroadcastSyncController = null;
+        // It stays subscribed to the transit events and would handle the points sent for the rebuilt game
+        TransitController?.Dispose();
+        TransitController = null;
+        // An interaction the replaced player left unfinished keeps a door or container interacting, and those offer no actions.
+        // The host sends every state that differs from the start of the raid
+        foreach (var interactive in World._interactableObjectsForNetSync)
+        {
+            interactive.StopAllCoroutines();
+            interactive._waitingServerMotionStart = false;
+            interactive._interaction = new();
+            interactive._previousInteraction = new();
+            interactive._InteractingPlayer_k__BackingField = null;
+            interactive.ResetToInitialState();
+        }
+        
+        var freeCameraController = GetComponent<FreeCameraController>();
+        if (freeCameraController != null)
+        {
+            DestroyImmediate(freeCameraController);
+        }
     }
 
     public override void ShotDelegate(Shot shotResult)
@@ -146,8 +213,18 @@ public class FikaClientGameWorld : ClientLocalGameWorld
         for (var i = 0; i < syncObjects.Count; i++)
         {
             var syncObject = syncObjects[i];
+            // Unloading the map can destroy a tripwire before the world is disposed
+            if (syncObject == null)
+            {
+                continue;
+            }
+
             syncObject.OnUpdateRequired -= SynchronizableObjectLogicProcessor.UpdateRequiredHandler;
-            syncObject.Logic.ReturnToPool();
+            if (syncObject.Logic != null)
+            {
+                syncObject.Logic.ReturnToPool();
+            }
+
             syncObject.ReturnToPool();
         }
     }

@@ -2310,11 +2310,12 @@ public static class EFTSerializationExtensions
         if (reader.GetBool())
         {
             var num3 = reader.GetInt();
-            gclass.ValidProfiles = new MongoID[num3];
+            var validProfiles = new Il2CppReferenceArray<MongoID>(num3);
             for (var k = 0; k < num3; k++)
             {
-                gclass.ValidProfiles[k] = reader.GetMongoID();
+                validProfiles[k] = reader.GetMongoID();
             }
+            gclass.ValidProfiles = validProfiles;
         }
         gclass.IsContainer = reader.GetBool();
         gclass.UseGravity = reader.GetBool();
@@ -2368,11 +2369,12 @@ public static class EFTSerializationExtensions
         if (reader.GetBool())
         {
             var num = reader.GetInt();
-            gclass.ValidProfiles = new MongoID[num];
+            var validProfiles = new Il2CppReferenceArray<MongoID>(num);
             for (var i = 0; i < num; i++)
             {
-                gclass.ValidProfiles[i] = reader.GetMongoID();
+                validProfiles[i] = reader.GetMongoID();
             }
+            gclass.ValidProfiles = validProfiles;
         }
         gclass.IsContainer = reader.GetBool();
         gclass.UseGravity = reader.GetBool();
@@ -4953,11 +4955,12 @@ public static class EFTSerializationExtensions
             traderServicesClass.ItemsToPay[reader.GetMongoID()] = reader.GetInt();
         }
         var num2 = reader.GetInt();
-        traderServicesClass.UniqueItems = new MongoID[num2];
+        var uniqueItems = new Il2CppReferenceArray<MongoID>(num2);
         for (var j = 0; j < num2; j++)
         {
-            traderServicesClass.UniqueItems[j] = reader.GetMongoID();
+            uniqueItems[j] = reader.GetMongoID();
         }
+        traderServicesClass.UniqueItems = uniqueItems;
         var num3 = reader.GetInt();
         traderServicesClass.SubServices = new Il2CppSystem.Collections.Generic.Dictionary<string, int>();
         for (var k = 0; k < num3; k++)

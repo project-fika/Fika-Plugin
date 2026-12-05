@@ -1,6 +1,5 @@
 ﻿using Fika.Core.Main.Utils;
 using System;
-using System.Collections.Generic;
 using EFT.Interactive;
 using Fika.Core.Main.Players;
 
@@ -12,8 +11,8 @@ public sealed class ObservedCorpseCulling : IDisposable
 
     private readonly ObservedPlayer _observedPlayer;
     private readonly Corpse _observedCorpse;
-    private readonly List<Renderer> _renderers = new(256);
-    private ObservedCullingObject _gClass999;
+    private readonly Il2CppSystem.Collections.Generic.List<Renderer> _renderers = new(256);
+    private ObservedCullingObject _cullingObject;
     private bool _ragdollDone;
     private bool _localVisible = true;
 
@@ -21,18 +20,18 @@ public sealed class ObservedCorpseCulling : IDisposable
     {
         _observedPlayer = observedPlayer;
         _observedCorpse = observedCorpse;
-        _gClass999 = new(observedPlayer.PlayerBones.Spine3.Original,
+        _cullingObject = new(observedPlayer.PlayerBones.Spine3.Original,
             EFTHardSettings.Instance.CULLING_PLAYER_SPHERE_DEAD_BODY_RADIUS,
             EFTHardSettings.Instance.CULLING_PLAYER_DEAD_BODY_DISTANCE);
-        _gClass999.OnVisibilityChanged += ChangeVisibility;
-        _gClass999.Register();
+        _cullingObject.OnVisibilityChanged += ChangeVisibility;
+        _cullingObject.Register();
     }
 
     public void ManualUpdate()
     {
         if (!_ragdollDone)
         {
-            _gClass999.CustomUpdate();
+            _cullingObject.CustomUpdate();
         }
         if (!_ragdollDone && _observedCorpse.Ragdoll._isPhysicsDone)
         {
@@ -61,7 +60,7 @@ public sealed class ObservedCorpseCulling : IDisposable
         }
         _renderers.Clear();
         var isVisible = IsVisible;
-        _observedPlayer.PlayerBody.GetRenderersNonAlloc((_renderers).ToIl2CppList());
+        _observedPlayer.PlayerBody.GetRenderersNonAlloc(_renderers);
         for (var k = 0; k < _renderers.Count; k++)
         {
             if (_renderers[k] != null)
@@ -73,9 +72,13 @@ public sealed class ObservedCorpseCulling : IDisposable
 
     public void Dispose()
     {
-        _gClass999.OnVisibilityChanged -= ChangeVisibility;
-        _gClass999?.Dispose();
-        _gClass999 = null;
+        if (_cullingObject == null)
+        {
+            return;
+        }
+        _cullingObject.OnVisibilityChanged -= ChangeVisibility;
+        _cullingObject.Dispose();
+        _cullingObject = null;
         IsVisible = false;
         ChangeRendererState();
     }

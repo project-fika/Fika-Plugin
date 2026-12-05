@@ -71,11 +71,6 @@ public sealed class BotInventoryController : BaseInventoryController
 
     public override void Execute(EFT.InventoryLogic.Operations.AbstractOperation operation, Callback callback)
     {
-#if DEBUG
-        FikaGlobals.LogInfo($"Sending bot operation {operation.GetType()} from {_fikaBot.Profile.Nickname}");
-#endif
-        var packet = new InventoryPacket(_fikaBot.NetId, operation);
-        _fikaBot.PacketSender.NetworkManager.SendGenericPacket(in packet, DeliveryMethod.ReliableOrdered, true);
         HandleOperation(operation, callback).Forget();
     }
 
@@ -87,7 +82,7 @@ public sealed class BotInventoryController : BaseInventoryController
         var gstruct = ItemManipulator.SimulatePlantTripwire(this, grenade, plantingKit);
         if (!gstruct.Failed)
         {
-            RunBotOperation(new PlantTripwireOperation(GetAndIncrementNextOperationId(), this, gstruct.Value, fromPosition, toPosition, _fikaBot), callback);
+            RunBotOperation(new PlantTripwireOperation(GetAndIncrementNextOperationId(), this, gstruct.Value, fromPosition, toPosition, _fikaBot), callback, false);
             return;
         }
         callback?.Invoke(gstruct.ToResult());
@@ -99,10 +94,10 @@ public sealed class BotInventoryController : BaseInventoryController
         {
             await Task.Yield();
         }
-        RunBotOperation(operation, callback);
+        RunBotOperation(operation, callback, true);
     }
 
-    private void RunBotOperation(EFT.InventoryLogic.Operations.AbstractOperation operation, Callback callback)
+    private void RunBotOperation(EFT.InventoryLogic.Operations.AbstractOperation operation, Callback callback, bool replicate)
     {
         var handler = _botInventoryOperationHandlerPool.Get();
         handler.Set(this, operation, callback);
@@ -110,6 +105,15 @@ public sealed class BotInventoryController : BaseInventoryController
         {
             if (CanExecute(operation))
             {
+                if (replicate)
+                {
+#if DEBUG
+                    FikaGlobals.LogInfo($"Sending bot operation {operation.GetType()} from {_fikaBot.Profile.Nickname}");
+#endif
+                    var packet = new InventoryPacket(_fikaBot.NetId, operation);
+                    _fikaBot.PacketSender.NetworkManager.SendGenericPacket(in packet, DeliveryMethod.ReliableOrdered, true);
+                }
+
                 handler.Operation.Execute(new System.Action<Comfort.Common.IResult>(handler.HandleResult));
                 return;
             }

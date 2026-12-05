@@ -38,9 +38,15 @@ public class ClientTransitController : NetworkTransitController
 
         _eventInitUnsubscribe.Invoke();
         _eventInitUnsubscribe = GlobalEventsController.Instance.SubscribeOnEvent<TransitInitEvent>(new Action<TransitInitEvent>(OnInitEvent));
+        _eventUpdateUnsubscribe.Invoke();
+        _eventUpdateUnsubscribe = GlobalEventsController.Instance.SubscribeOnEvent<TransitUpdateEvent>(new Action<TransitUpdateEvent>(OnUpdateEvent));
 
         ReEnablePoints();
     }
+
+    private TransitInitEvent _pendingInitEvent;
+    private TransitUpdateEvent _pendingUpdateEvent;
+    private bool _exfilsShown;
 
     private void ReEnablePoints()
     {
@@ -53,6 +59,49 @@ public class ClientTransitController : NetworkTransitController
     private void OnInitEvent(TransitInitEvent initEvent)
     {
         FikaGlobals.LogInfo($"Received TransitInitEvent from server with {initEvent.Points.Count} points");
+        // The exfil list is built when the raid starts, and transit points shown before it would sit above the exfils
+        if (!_exfilsShown)
+        {
+            _pendingInitEvent = initEvent;
+            return;
+        }
+
+        ApplyInitEvent(initEvent);
+    }
+
+    private void OnUpdateEvent(TransitUpdateEvent updateEvent)
+    {
+        if (!_exfilsShown)
+        {
+            _pendingUpdateEvent = updateEvent;
+            return;
+        }
+
+        ApplyUpdateEvent(updateEvent);
+    }
+
+    private void ApplyUpdateEvent(TransitUpdateEvent updateEvent)
+    {
+        ToTimeLeft(updateEvent.Points);
+        Update(updateEvent);
+    }
+
+    private static void ToTimeLeft(Il2CppSystem.Collections.Generic.Dictionary<int, LocationSettings.Location.TransitParameters> points)
+    {
+        if (points == null || FikaGlobals.FikaGame is not CoopGame coopGame)
+        {
+            return;
+        }
+
+        var pastSeconds = (int)coopGame.GameTimer.PastTimeSeconds();
+        foreach (var point in points)
+        {
+            point.Value.activateAfterSec = Math.Max(0, point.Value.activateAfterSec - pastSeconds);
+        }
+    }
+
+    private void ApplyInitEvent(TransitInitEvent initEvent)
+    {
         if (!IsTargetPlayer(initEvent.PlayerRaidId, out var player))
         {
 #if DEBUG
@@ -72,6 +121,7 @@ public class ClientTransitController : NetworkTransitController
 
         /*var transit = summonedTransits[player.ProfileId];
         summonedTransits[player.ProfileId].events = initEvent.EventPlayer;*/
+        ToTimeLeft(initEvent.Points);
         var list = GetTransitPoints(initEvent.Points, player.Side);
         SetTimers(list, player, false);
         HandleExits(list, player);
@@ -102,10 +152,25 @@ public class ClientTransitController : NetworkTransitController
 
     }
 
+    /// <summary>
+    ///     Show the transit points that arrived before the exfil list was built
+    /// </summary>
     public void Init()
     {
         /*EnablePoints(true);
         method_8(Dictionary_0.Values, GamePlayerOwner.MyPlayer, false);*/
+        _exfilsShown = true;
+        if (_pendingInitEvent != null)
+        {
+            ApplyInitEvent(_pendingInitEvent);
+            _pendingInitEvent = null;
+        }
+
+        if (_pendingUpdateEvent != null)
+        {
+            ApplyUpdateEvent(_pendingUpdateEvent);
+            _pendingUpdateEvent = null;
+        }
     }
 
     public override void Dispose()

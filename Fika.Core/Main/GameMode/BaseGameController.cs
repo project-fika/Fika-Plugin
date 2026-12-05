@@ -170,6 +170,11 @@ public abstract class BaseGameController : Il2CppSystem.Object
     public RaidSettings RaidSettings { get; set; }
 
     /// <summary>
+    ///     True when this game is rebuilt inside the raid after the connection to the host was lost
+    /// </summary>
+    public bool IsFastRejoin { get; set; }
+
+    /// <summary>
     /// Gets or sets the synchronized loot data for the current raid.
     /// </summary>
     public LootData LootItems { get; set; } = [];
@@ -595,12 +600,17 @@ public abstract class BaseGameController : Il2CppSystem.Object
 
         NetManagerUtils.DisableLoadingScreenUI();
 
-        var dateTime = DateTimeExtensions.Now.AddSeconds(timeBeforeDeployLocal);
-        new MatchmakerFinalCountdown.FinalCountdownScreenController(profile, dateTime).ShowScreen(EScreenState.Root);
-        if (MonoBehaviourSingleton<AmbientAudioSystem>.Instantiated)
+        // The countdown screen belongs to the menu, which is gone inside the raid. The ambient audio is still running
+        if (!IsFastRejoin)
         {
-            MonoBehaviourSingleton<AmbientAudioSystem>.Instance.Initialize();
+            var dateTime = DateTimeExtensions.Now.AddSeconds(timeBeforeDeployLocal);
+            new MatchmakerFinalCountdown.FinalCountdownScreenController(profile, dateTime).ShowScreen(EScreenState.Root);
+            if (MonoBehaviourSingleton<AmbientAudioSystem>.Instantiated)
+            {
+                MonoBehaviourSingleton<AmbientAudioSystem>.Instance.Initialize();
+            }
         }
+
         MonoBehaviourSingleton<BetterAudio>.Instance.FadeInVolumeBeforeRaid(timeBeforeDeployLocal);
         Singleton<GUISounds>.Instance.FadeBackgroundMusic(false, null);
         Singleton<GUISounds>.Instance.StopMenuAudio(timeBeforeDeployLocal);
@@ -773,6 +783,11 @@ public abstract class BaseGameController : Il2CppSystem.Object
     }
 
     /// <summary>
+    ///     Raid id the BTR spawned with, null until it has spawned
+    /// </summary>
+    protected int? BtrSpawnRaidId { get; private set; }
+
+    /// <summary>
     /// Initializes the BTR vehicle controller and event subscription if BTR is enabled on the current location.
     /// </summary>
     /// <param name="instance">The global configuration instance.</param>
@@ -819,6 +834,7 @@ public abstract class BaseGameController : Il2CppSystem.Object
     private void OnBtrSpawn(BtrSpawnOnThePathEvent spawnEvent)
     {
         Logger.LogInfo("BTR spawned, notifying clients");
+        BtrSpawnRaidId = spawnEvent.PlayerRaidId;
         var packet = new SpawnBTRPacket(spawnEvent.Position, spawnEvent.Rotation, spawnEvent.PlayerRaidId);
         FikaGlobals.NetworkManager.SendGenericPacket(in packet, DeliveryMethod.ReliableOrdered, true);
     }

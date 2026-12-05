@@ -39,15 +39,19 @@ public class ClientQuestController : QuestControllerClientLocalGame
     protected bool _canSendAndReceive;
     private readonly bool _isClient = FikaBackendUtils.IsClient;
     private bool _sendQuestSync = true;
+    private bool _sendStatusChanges;
 
     /// <summary>
     /// Used to prevent errors when subscribing to the event
     /// </summary>
     public virtual void LateInit()
     {
+        _sendStatusChanges = true;
         _player.Profile.OnItemZoneDropped += Profile_OnItemZoneDropped;
         _player.OnSpecialPlaceVisited += Player_OnSpecialPlaceVisited;
         _player.InventoryController.AddItemEvent += InventoryController_AddItemEvent;
+        _player.InventoryController.RemoveItemEvent += InventoryController_RemoveItemEvent;
+        _player.Profile.OnCompletableItemValueChanged += Profile_OnCompletableItemValueChanged;
     }
 
     public void ToggleSend(bool enabled)
@@ -57,22 +61,67 @@ public class ClientQuestController : QuestControllerClientLocalGame
 
     private void InventoryController_AddItemEvent(AddItemEventArgs eventArgs)
     {
-        if (eventArgs.Status != CommandStatus.Succeed || !_isClient || !_sendQuestSync)
+        if (eventArgs.Status == CommandStatus.Succeed && eventArgs.Item.QuestItem)
+        {
+            SendHeldQuestItems();
+        }
+    }
+
+    private void InventoryController_RemoveItemEvent(RemoveItemEventArgs eventArgs)
+    {
+        if (eventArgs.Status == CommandStatus.Succeed && eventArgs.Item.QuestItem)
+        {
+            SendHeldQuestItems();
+        }
+    }
+
+    private void SendHeldQuestItems()
+    {
+        if (!_isClient || !_sendQuestSync)
         {
             return;
         }
 
-        if (eventArgs.Item.QuestItem)
+        var packet = new QuestSyncPacket
         {
-            var packet = new QuestSyncPacket
-            {
-                NetId = _player.NetId,
-                Type = QuestSyncPacket.EQuestSyncType.PickUpQuestItem,
-                ItemId = eventArgs.Item.TemplateId
-            };
+            NetId = _player.NetId,
+            Type = QuestSyncPacket.EQuestSyncType.HeldQuestItems,
+            HeldItems = GetHeldQuestItems()
+        };
 
-            Singleton<FikaClient>.Instance.SendData(ref packet, DeliveryMethod.ReliableOrdered);
+        Singleton<FikaClient>.Instance.SendData(ref packet, DeliveryMethod.ReliableOrdered);
+    }
+
+    private List<HeldQuestItem> GetHeldQuestItems()
+    {
+        List<HeldQuestItem> items = [];
+        foreach (var item in _player.Inventory.GetPlayerItems(EPlayerItems.InRaidItems))
+        {
+            if (item.QuestItem)
+            {
+                items.Add(new(item.Id, item.TemplateId));
+            }
         }
+
+        return items;
+    }
+
+    private void Profile_OnCompletableItemValueChanged(MongoID templateId, bool completed)
+    {
+        if (!_isClient || !_sendQuestSync)
+        {
+            return;
+        }
+
+        var packet = new QuestSyncPacket
+        {
+            NetId = _player.NetId,
+            Type = QuestSyncPacket.EQuestSyncType.CompletableItem,
+            ItemId = templateId,
+            Completed = completed
+        };
+
+        Singleton<FikaClient>.Instance.SendData(ref packet, DeliveryMethod.ReliableOrdered);
     }
 
     public override void Dispose()
@@ -81,6 +130,8 @@ public class ClientQuestController : QuestControllerClientLocalGame
         _player.Profile.OnItemZoneDropped -= Profile_OnItemZoneDropped;
         _player.OnSpecialPlaceVisited -= Player_OnSpecialPlaceVisited;
         _player.InventoryController.AddItemEvent -= InventoryController_AddItemEvent;
+        _player.InventoryController.RemoveItemEvent -= InventoryController_RemoveItemEvent;
+        _player.Profile.OnCompletableItemValueChanged -= Profile_OnCompletableItemValueChanged;
     }
 
     private void Player_OnSpecialPlaceVisited(string zoneId, int experience)
@@ -140,6 +191,34 @@ public class ClientQuestController : QuestControllerClientLocalGame
             };
             Singleton<FikaClient>.Instance.SendData(ref packet, DeliveryMethod.ReliableOrdered);
         }
+    }
+
+    public override void OnConditionalStatusChangedEvent(Quest conditional, bool notify)
+    {
+        base.OnConditionalStatusChangedEvent(conditional, notify);
+        if (!_isClient || !_sendQuestSync || !_sendStatusChanges)
+        {
+            return;
+        }
+
+        // Started, failed and finished quests never reach the host's copy of this profile otherwise, and a reconnect loads that copy
+        var statusData = conditional._statusData;
+        var packet = new QuestSyncPacket
+        {
+            NetId = _player.NetId,
+            Type = QuestSyncPacket.EQuestSyncType.QuestStatus,
+            QuestData = new QuestStatusData
+            {
+                Id = conditional.Id.ToString(),
+                StartTime = conditional.StartTime,
+                Status = conditional.QuestStatus,
+                StatusStartTimestamps = conditional.StatusStartTimestamps ?? new Il2CppSystem.Collections.Generic.Dictionary<EQuestStatus, double>(),
+                CompletedConditions = statusData?.CompletedConditions ?? new Il2CppSystem.Collections.Generic.HashSet<MongoID>(),
+                AvailableAfter = statusData?.AvailableAfter ?? 0
+            }
+        };
+
+        Singleton<FikaClient>.Instance.SendData(ref packet, DeliveryMethod.ReliableOrdered);
     }
 
     public override Il2CppSystem.Threading.Tasks.Task<OperationResult<ConditionalFinishResult<Quest>>> FinishQuest(Quest quest, bool runNetworkTransaction)
@@ -227,9 +306,6 @@ public class ClientQuestController : QuestControllerClientLocalGame
                 case QuestSyncPacket.EQuestSyncType.PlaceVisited:
                     _player.SpecialPlaceVisited(packet.ZoneId, 0);
                     break;
-                case QuestSyncPacket.EQuestSyncType.PickUpQuestItem:
-                    LootReconnectQuestItem(packet.ItemId);
-                    break;
             }
         }
 
@@ -237,45 +313,92 @@ public class ClientQuestController : QuestControllerClientLocalGame
         _sendQuestSync = true;
     }
 
-    private void LootReconnectQuestItem(MongoID itemId)
+    /// <summary>
+    ///     Give back the quest items the player carried before reconnecting
+    /// </summary>
+    /// <param name="items">Every quest item the player carried</param>
+    public void RestoreQuestItems(List<HeldQuestItem> items)
+    {
+        var held = GetHeldQuestItems();
+        var gameWorld = (FikaClientGameWorld)_player.GameWorld;
+        for (var i = 0; i < items.Count; i++)
+        {
+            var item = items[i];
+            // The profile from the host already holds the quest items the player brought into the raid
+            if (IsHeld(held, item.Id))
+            {
+                continue;
+            }
+
+            // Taking a quest item out of a container never reaches the host, so its container still holds it
+            var inWorld = gameWorld.FindItemById(item.Id);
+            if (inWorld.Succeeded)
+            {
+                PickUpQuestItem(inWorld.Value);
+                continue;
+            }
+
+            LootReconnectQuestItem(item.TemplateId);
+        }
+    }
+
+    private static bool IsHeld(List<HeldQuestItem> held, MongoID itemId)
+    {
+        for (var i = 0; i < held.Count; i++)
+        {
+            if (held[i].Id == itemId)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private void LootReconnectQuestItem(MongoID templateId)
     {
         var gameWorld = (FikaClientGameWorld)_player.GameWorld;
         var lootItems = gameWorld._questLootItems;
-
-#if DEBUG
-        FikaGlobals.LogInfo($"Looking for quest item [{itemId}]");
-#endif
-
         for (var i = lootItems.Count - 1; i >= 0; i--)
         {
             var lootItem = lootItems[i];
-#if DEBUG
-            FikaGlobals.LogInfo($"Scanning quest item [{lootItem.Item.TemplateId}]");
-#endif
-            if (lootItem.Item.TemplateId == itemId)
+            if (lootItem.Item.TemplateId == templateId)
             {
-                var item = gameWorld.CreateReconnectQuestItem(lootItem, true, _player);
-                var playerInventory = _player.InventoryController;
-                var pickupResult = ItemManipulator.QuickFindAppropriatePlace(item, playerInventory,
-                    playerInventory.Inventory.Equipment.AsIl2CppEnumerable<CompoundItem>(),
-                    ItemManipulator.EMoveItemOrder.PickUp, true);
-
-                if (pickupResult.Succeeded && playerInventory.CanExecute(pickupResult.Value))
-                {
-                    playerInventory.RunNetworkTransaction(pickupResult.Value);
-                }
-                else
-                {
-                    FikaGlobals.LogError($"There was an error when looting the quest item [{item.LocalizedShortName()}] during resync: {pickupResult.Error}");
-                }
-
+                PickUpQuestItem(gameWorld.CreateReconnectQuestItem(lootItem, true, _player));
                 lootItems.RemoveAt(i);
-
                 return;
             }
         }
 
-        FikaGlobals.LogError($"Could not find item [{itemId}] during resync");
+        FikaGlobals.LogError($"Could not find item [{templateId}] during resync");
+    }
+
+    private void PickUpQuestItem(Item item)
+    {
+        var playerInventory = _player.InventoryController;
+        var pickupResult = ItemManipulator.QuickFindAppropriatePlace(item, playerInventory,
+            playerInventory.Inventory.Equipment.AsIl2CppEnumerable<CompoundItem>(),
+            ItemManipulator.EMoveItemOrder.PickUp, true);
+
+        if (pickupResult.Succeeded && playerInventory.CanExecute(pickupResult.Value))
+        {
+            if (playerInventory is ClientInventoryController clientInventory)
+            {
+                clientInventory.SkipCollectNotification(item);
+            }
+
+            // Teammates already got the shared pick up before the reconnect
+            if (this is ClientSharedQuestController sharedQuestController)
+            {
+                sharedQuestController.AddLootedTemplateId(item.TemplateId);
+            }
+
+            playerInventory.RunNetworkTransaction(pickupResult.Value);
+        }
+        else
+        {
+            FikaGlobals.LogError($"There was an error when looting the quest item [{item.LocalizedShortName()}] during resync: {pickupResult.Error}");
+        }
     }
 
     public void QuestConditionValueChanged(int questId, MongoID conditionId, double value)

@@ -1284,6 +1284,11 @@ public class FikaPlayer : LocalPlayer
 
     public override void SetInventoryOpened(bool opened)
     {
+        if (this == null)
+        {
+            return;
+        }
+
         if (this is ObservedPlayer)
         {
             base.SetInventoryOpened(opened);

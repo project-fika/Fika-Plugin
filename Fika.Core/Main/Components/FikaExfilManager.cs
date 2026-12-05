@@ -129,7 +129,11 @@ public class FikaExfilManager : MonoBehaviour
         FikaGlobals.NetworkManager.SendGenericPacket(in packet, DeliveryMethod.ReliableOrdered, true);
     }
 
-    public void Stop()
+    /// <summary>
+    ///     Unsubscribe from every exfil point
+    /// </summary>
+    /// <param name="disablePoints">False to leave the points working for a game rebuilt inside the same raid</param>
+    public void Stop(bool disablePoints = true)
     {
         _playerHandlers.Clear();
         _countdownPoints.Clear();
@@ -143,7 +147,10 @@ public class FikaExfilManager : MonoBehaviour
                 exfiltrationPoint.OnCancelExtraction -= new System.Action<ExfiltrationPoint, Player>(ExfiltrationPoint_OnCancelExtraction);
                 exfiltrationPoint.OnStatusChanged -= ExfiltrationPoint_OnStatusChanged;
                 exfiltrationPoint.OnStatusChanged -= _game.OnStatusChangedHandler;
-                exfiltrationPoint.Disable();
+                if (disablePoints)
+                {
+                    exfiltrationPoint.Disable();
+                }
             }
         }
 
@@ -158,7 +165,10 @@ public class FikaExfilManager : MonoBehaviour
                 secretExfiltrationPoint.OnStatusChanged -= _game.OnStatusChangedHandler;
                 secretExfiltrationPoint.OnStatusChanged -= _game.ShowNewSecretExit;
                 secretExfiltrationPoint.OnPointFoundEvent -= new System.Action<string, bool>(SecretExfiltrationPoint_OnPointFoundEvent);
-                secretExfiltrationPoint.Disable();
+                if (disablePoints)
+                {
+                    secretExfiltrationPoint.Disable();
+                }
             }
         }
     }

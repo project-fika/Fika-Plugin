@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using Comfort.Common;
 using CommonAssets.Scripts.Game;
@@ -22,6 +23,7 @@ using Fika.Core.Networking.Http;
 using Fika.Core.Networking.Models;
 using Fika.Core.Networking.Packets;
 using Fika.Core.Networking.Packets.Backend;
+using Fika.Core.Networking.Packets.Communication;
 using Fika.Core.Networking.Packets.Generic;
 using Fika.Core.Networking.Packets.Generic.SubPackets;
 using Fika.Core.Networking.Packets.World;
@@ -45,6 +47,7 @@ public class ClientGameController : BaseGameController
     public bool ExfiltrationReceived { get; set; }
     public bool HasReceivedLoot { get; set; }
     public bool InteractablesInitialized { get; set; }
+    public List<HeldQuestItem> ReconnectQuestItems { get; set; }
 
     public override IEnumerator WaitForHostInit(int timeBeforeDeployLocal)
     {
@@ -339,12 +342,14 @@ public class ClientGameController : BaseGameController
 
         coopGame.GameTimer.Start(GameTime.ToIl2Cpp(), SessionTime.ToIl2Cpp());
         coopGame.Spawn();
-
-        var skills = coopGame.Profile.Skills.Skills;
-        var skillsLength = skills.Length;
-        for (var i = 0; i < skillsLength; i++)
+        if (!FikaBackendUtils.IsReconnect)
         {
-            skills[i].SetPointsEarnedInSession(0f, false);
+            var skills = coopGame.Profile.Skills.Skills;
+            var skillsLength = skills.Length;
+            for (var i = 0; i < skillsLength; i++)
+            {
+                skills[i].SetPointsEarnedInSession(0f, false);
+            }
         }
 
         coopGame.Profile.Info.EntryPoint = InfiltrationPoint;
@@ -373,9 +378,18 @@ public class ClientGameController : BaseGameController
             coopGame.Profile.Info.Side, coopGame.GameTimer.EscapeTimeSeconds(),
             exfilPoints, secretExfilPoints);
 
-        if (TransitController.Exist(out ClientClasses.ClientTransitController transitController))
+        if (_gameWorld.TransitController is ClientClasses.ClientTransitController transitController)
         {
             transitController.Init();
+            RequestPacket transitRequest = new()
+            {
+                Type = ERequestSubPacketType.TransitPoints,
+                RequestSubPacket = new RequestSubPackets.TransitPointsRequest
+                {
+                    NetId = _localPlayer.NetId
+                }
+            };
+            Singleton<FikaClient>.Instance.SendData(ref transitRequest, DeliveryMethod.ReliableOrdered);
         }
 
         if (Location.EventTrapsData != null)

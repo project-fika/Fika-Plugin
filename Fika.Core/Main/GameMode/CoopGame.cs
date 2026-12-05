@@ -567,7 +567,11 @@ public sealed class CoopGame : BaseLocalGame<EftGamePlayerOwner>, IFikaGame, ICl
 
         GameController.ExfilManager = gameObject.AddComponent<FikaExfilManager>();
 
-        ConsumeLocationAccessRequirement();
+        // The key was used when the player first entered this raid
+        if (!FikaBackendUtils.IsReconnect)
+        {
+            ConsumeLocationAccessRequirement();
+        }
 
         if (FikaGlobals.NetworkManager.AllowVOIP)
         {
@@ -590,7 +594,8 @@ public sealed class CoopGame : BaseLocalGame<EftGamePlayerOwner>, IFikaGame, ICl
         LocalPlayer myPlayer;
         try
         {
-            if (Profile.Side != EPlayerSide.Savage)
+            // A reconnect gets the profile back from the host, whose copy already has the dogtag id from the first spawn
+            if (Profile.Side != EPlayerSide.Savage && !FikaBackendUtils.IsReconnect)
             {
                 GenerateNewDogTagId();
             }
@@ -692,10 +697,10 @@ public sealed class CoopGame : BaseLocalGame<EftGamePlayerOwner>, IFikaGame, ICl
         }
         _playerOwner.Player.HealthController.DiedEvent += HealthController_DiedEvent;
         _playerOwner.Run();
-#if DEBUG
-        FikaGlobals.LogWarning("Forcing god mode on DEBUG build, use 'god f' console command to disable");
-        _playerOwner.Player.ActiveHealthController.SetDamageCoeff(0f);
-#endif
+        if (GameController.IsFastRejoin)
+        {
+            FikaReconnect.SetReconnectScreen(false);
+        }
     }
 
     /// <summary>
@@ -704,7 +709,7 @@ public sealed class CoopGame : BaseLocalGame<EftGamePlayerOwner>, IFikaGame, ICl
     public override void SessionRun()
     {
         GameController.SetupEventsAndExfils(_playerOwner.Player);
-        SessionStartTime = DateTimeExtensions.Now;
+        SessionStartTime = GameController.IsFastRejoin ? FikaReconnect.FastRejoinSessionStartTime : DateTimeExtensions.Now;
     }
 
     public override void FixedUpdate()
@@ -872,6 +877,72 @@ public sealed class CoopGame : BaseLocalGame<EftGamePlayerOwner>, IFikaGame, ICl
             (GameController as HostGameController).StopBotsSystem(false);
         }
 
+        DisposeRemotePlayers();
+
+        ExitManager stopManager = new()
+        {
+            baseLocalGame_0 = this,
+            profileId = profileId,
+            exitStatus = exitStatus,
+            exitName = exitName,
+            delay = delay
+        };
+
+        var gameUI = GameUI.Instance;
+
+        GameController.ExfilManager.Stop();
+
+        Status = GameStatus.Stopping;
+        GameTimer.TryStop();
+        if (gameUI.TimerPanel.isActiveAndEnabled)
+        {
+            gameUI.TimerPanel.Close();
+        }
+        if (EnvironmentManager.Instance != null)
+        {
+            EnvironmentManager.Instance.Stop();
+        }
+        MonoBehaviourSingleton<PreloaderUI>.Instance.StartBlackScreenShow(1f, 1f, new System.Action(stopManager.ExitOverride));
+        AppEnvironment.Config.UseSpiritPlayer = false;
+    }
+
+    internal void StopForFastRejoin()
+    {
+        ToggleDebug(false);
+        GameController.DestroyDebugComponent();
+        var myPlayer = (FikaPlayer)Singleton<GameWorld>.Instance.MainPlayer;
+        myPlayer.PacketSender.DestroyThis();
+        // The pool can hand this object to the rebuilt local player. Its camera controller would be reused while still bound to this player
+        var cameraController = myPlayer.GetComponent<PlayerCameraController>();
+        if (cameraController != null)
+        {
+            DestroyImmediate(cameraController);
+        }
+
+        DisposeRemotePlayers();
+        // A client only loads exfil settings when the next game starts, so disabled points would stay disabled
+        if (GameController.ExfilManager != null)
+        {
+            GameController.ExfilManager.Stop(false);
+        }
+
+        Status = GameStatus.Stopped;
+        GameTimer.TryStop();
+        if (GameUi.TimerPanel.isActiveAndEnabled)
+        {
+            GameUi.TimerPanel.Close();
+        }
+
+        if (_playerOwner != null)
+        {
+            _playerOwner.Stop();
+        }
+
+        CleanUp();
+    }
+
+    private void DisposeRemotePlayers()
+    {
         var errors = 0;
 
         if (GameController.CoopHandler != null)
@@ -914,32 +985,6 @@ public sealed class CoopGame : BaseLocalGame<EftGamePlayerOwner>, IFikaGame, ICl
         {
             Destroy(GameController.CoopHandler);
         }
-
-        ExitManager stopManager = new()
-        {
-            baseLocalGame_0 = this,
-            profileId = profileId,
-            exitStatus = exitStatus,
-            exitName = exitName,
-            delay = delay
-        };
-
-        var gameUI = GameUI.Instance;
-
-        GameController.ExfilManager.Stop();
-
-        Status = GameStatus.Stopping;
-        GameTimer.TryStop();
-        if (gameUI.TimerPanel.isActiveAndEnabled)
-        {
-            gameUI.TimerPanel.Close();
-        }
-        if (EnvironmentManager.Instance != null)
-        {
-            EnvironmentManager.Instance.Stop();
-        }
-        MonoBehaviourSingleton<PreloaderUI>.Instance.StartBlackScreenShow(1f, 1f, new System.Action(stopManager.ExitOverride));
-        AppEnvironment.Config.UseSpiritPlayer = false;
     }
 
     /// <summary>
@@ -957,14 +1002,17 @@ public sealed class CoopGame : BaseLocalGame<EftGamePlayerOwner>, IFikaGame, ICl
             //Since we're bypassing saving on exiting, run this now.
             player.Profile.EftStats.LastPlayerState = null;
             player.StatisticsManager.EndStatisticsSession(exitStatus, PastTime);
+            await Task.Yield();
             player.CheckAndResetControllers(exitStatus, PastTime, Location.Id, exitName);
+            await Task.Yield();
         }
 
         var playTimeDuration = DateTimeExtensions.Now - SessionStartTime;
+        var profileData = await SerializeProfile();
 
         SessionResult parameters = new()
         {
-            profile = new ProfileDescriptor(Profile, FikaGlobals.SearchControllerSerializer).ToUnparsedData(),
+            profile = profileData,
             result = exitStatus,
             killerId = _playerOwner.Player.KillerId,
             killerAid = _playerOwner.Player.KillerAccountId,
@@ -975,9 +1023,12 @@ public sealed class CoopGame : BaseLocalGame<EftGamePlayerOwner>, IFikaGame, ICl
             ProfileId = Profile.Id
         };
 
+        var lostInsuredItems = GetLostInsuredItems();
+        var sentItems = GetOwnSentItems(player.ProfileId);
+
         try
         {
-            await _backEnd.LocalRaidEnded(_raidSettings, parameters, GetLostInsuredItems(), GetOwnSentItems(player.ProfileId));
+            await _backEnd.LocalRaidEnded(_raidSettings, parameters, lostInsuredItems, sentItems);
         }
         catch (Exception ex)
         {
@@ -985,6 +1036,28 @@ public sealed class CoopGame : BaseLocalGame<EftGamePlayerOwner>, IFikaGame, ICl
         }
 
         _hasSaved = true;
+    }
+    
+    private async Task<UnparsedData> SerializeProfile()
+    {
+        var descriptor = new ProfileDescriptor(Profile, FikaGlobals.SearchControllerSerializer);
+        try
+        {
+            descriptor.Inventory.FillBinaryData();
+            descriptor.Inventory._inventory = null;
+            await Task.Yield();
+
+            return await Task.Run(() =>
+            {
+                using var thread = MainThread.AttachToIl2Cpp();
+                return descriptor.ToUnparsedData();
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning($"Serializing the profile on a worker thread failed, saving it on the main thread: {ex}");
+            return new ProfileDescriptor(Profile, FikaGlobals.SearchControllerSerializer).ToUnparsedData();
+        }
     }
 
     /// <summary>
@@ -1227,25 +1300,31 @@ public sealed class CoopGame : BaseLocalGame<EftGamePlayerOwner>, IFikaGame, ICl
 
         private async Task EndSession()
         {
-            await baseLocalGame_0._playerOwner.Player.OnGameSessionEnd(exitStatus, baseLocalGame_0.PastTime,
-                baseLocalGame_0.Location.Id, exitName).AsManaged();
-            baseLocalGame_0.CleanUp();
-
-            // The post raid screens wait on this flag, GameEnd sets it after saving and we bypassed GameEnd
-            if (TarkovApplication.Exist(out var tarkovApplication))
+            try
             {
-                tarkovApplication.GameOverSaveStatusReceived = true;
+                await baseLocalGame_0._playerOwner.Player.OnGameSessionEnd(exitStatus, baseLocalGame_0.PastTime,
+                    baseLocalGame_0.Location.Id, exitName).AsManaged();
+                baseLocalGame_0.CleanUp();
+
+                if (TarkovApplication.Exist(out var tarkovApplication))
+                {
+                    tarkovApplication.GameOverSaveStatusReceived = true;
+                }
+
+                var game = baseLocalGame_0;
+                var status = exitStatus;
+                var duration = DateTimeExtensions.Now - game.SessionStartTime;
+                StaticManager.Instance.WaitSeconds(delay, new Action(() =>
+                {
+                    game._callback.Invoke(new Result<ExitStatus, Il2CppSystem.TimeSpan, ClientMetrics>(status, duration, game.CollectMetrics()));
+                    UIEventSystem.Instance.Enable();
+                    game._releaseProfilerSpikeAnalyser = null;
+                }));
             }
-
-            var game = baseLocalGame_0;
-            var status = exitStatus;
-            var duration = DateTimeExtensions.Now - game.SessionStartTime;
-            StaticManager.Instance.WaitSeconds(delay, new Action(() =>
+            catch (Exception ex)
             {
-                game._callback.Invoke(new Result<ExitStatus, Il2CppSystem.TimeSpan, ClientMetrics>(status, duration, game.CollectMetrics()));
-                UIEventSystem.Instance.Enable();
-                game._releaseProfilerSpikeAnalyser = null;
-            }));
+                _logger.LogError($"Ending the session after a saved death failed: {ex}");
+            }
         }
     }
 

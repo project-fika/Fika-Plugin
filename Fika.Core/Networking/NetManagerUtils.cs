@@ -229,7 +229,7 @@ public static class NetManagerUtils
 #if DEBUG
         _logger.LogInfo("Stopping pinger");
 #endif
-        _pingTokenSource.Cancel();
+        _pingTokenSource?.Cancel();
     }
 
     private static async Task PingBackend(CancellationToken token)

@@ -2100,6 +2100,13 @@ public sealed class ObservedPlayer : FikaPlayer
         }
     }
 
+    public override void Dispose()
+    {
+        _observedCorpseCulling?.Dispose();
+        _observedCorpseCulling = null;
+        base.Dispose();
+    }
+
     /// <summary>
     /// Executes late update processing including procedural animations, IK passes, prop updates, and corpse culling.
     /// </summary>
@@ -2381,6 +2388,7 @@ public sealed class ObservedPlayer : FikaPlayer
         }
         _observedSlotViewHandlers.Clear();
         _observedCorpseCulling?.Dispose();
+        _observedCorpseCulling = null;
         if (HealthController.IsAlive && !FikaGlobals.NetworkManager.ObservedPlayers.Remove(this) && !Profile.Nickname.StartsWith("headless_"))
         {
             FikaGlobals.LogWarning($"Failed to remove {ProfileId}, {Profile.Nickname} from observed list");

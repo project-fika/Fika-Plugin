@@ -683,7 +683,17 @@ public sealed partial class FikaClient
 #endif
                         var localizedString = LocaleUtils.UI_SYNC_THROWABLES.Localized();
                         fikaGame.GameController.GameInstance.SetMatchmakerStatus(localizedString);
-                        Singleton<GameWorld>.Instance.OnSmokeGrenadesDeserialized((packet.ThrowableData).ToIl2CppList());
+                        HashSet<string> burning = [];
+                        foreach (var throwable in Singleton<GameWorld>.Instance.Grenades.GetValuesEnumerator())
+                        {
+                            if (throwable is SmokeGrenade smokeGrenade)
+                            {
+                                burning.Add(smokeGrenade.NetworkData.Id);
+                            }
+                        }
+
+                        var smokes = packet.ThrowableData.Where(smoke => !burning.Contains(smoke.Id)).ToList();
+                        Singleton<GameWorld>.Instance.OnSmokeGrenadesDeserialized(smokes.ToIl2CppList());
                     }
                     break;
                 case ReconnectPacket.EReconnectDataType.Interactives:
@@ -794,6 +804,15 @@ public sealed partial class FikaClient
                     FikaBackendUtils.ReconnectPosition = packet.PlayerPosition;
                     FikaBackendUtils.ReconnectRotation = packet.PlayerRotation;
                     break;
+                case ReconnectPacket.EReconnectDataType.SessionStats:
+                    FikaReconnect.ReceiveSessionStats(packet.SessionStats);
+                    break;
+                case ReconnectPacket.EReconnectDataType.QuestItems:
+                    if (fikaGame.GameController is ClientGameController clientGameController)
+                    {
+                        clientGameController.ReconnectQuestItems = packet.QuestItems;
+                    }
+                    break;
                 case ReconnectPacket.EReconnectDataType.Finished:
                     fikaGame.GameController.GameInstance.SetMatchmakerStatus(LocaleUtils.UI_FINISH_RECONNECT.Localized());
                     ReconnectDone = true;
@@ -839,6 +858,10 @@ public sealed partial class FikaClient
             && corpse != null && corpse.HasRagdoll)
         {
             corpse.ApplyNetPacket(packet.Data, packet.RemoteTime);
+        }
+        else if (_coopHandler != null && _coopHandler.IsQueued(packet.Data.Id))
+        {
+            StorePendingCorpse(packet.Data);
         }
     }
 

@@ -45,6 +45,20 @@ public class FikaClientWorld : World
         return clientWorld;
     }
 
+    /// <summary>
+    ///     Drop the queued world packets and send through the current <see cref="FikaClient"/>
+    /// </summary>
+    public void BindClient()
+    {
+        LootSyncPackets.Clear();
+        SyncObjectPackets.Clear();
+        WorldPacket.Flush();
+        _hasCriticalData = false;
+        _client = Singleton<FikaClient>.Instance;
+        _client.FikaClientWorld = this;
+        enabled = true;
+    }
+
     public void Update()
     {
         UpdateLootItems(_clientGameWorld.LootItems);

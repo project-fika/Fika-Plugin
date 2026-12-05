@@ -65,6 +65,29 @@ public sealed class ObservedInventoryController : Player.PlayerInventoryControll
         return true;
     }
 
+    internal static void ClearActiveEvents(ItemController controller)
+    {
+        var events = controller.ActiveEvents;
+        if (events.Count == 0)
+        {
+            return;
+        }
+
+        List<string> cleared = new(events.Count);
+        for (var i = events.Count - 1; i >= 0; i--)
+        {
+            cleared.Add(DescribeEvent(events[i]));
+            controller.RemoveActiveEvent(events[i]);
+        }
+
+        FikaGlobals.LogInfo($"Cleared {cleared.Count} unfinished inventory processes after a reconnect: {string.Join(", ", cleared)}");
+    }
+
+    private static string DescribeEvent(ItemEventArgs args)
+    {
+        return $"{args.GetIl2CppType().Name} {args.Status} for {args.Item?.TemplateId} {args.Item?.Id}";
+    }
+
     public override Option CheckItemAction(Item item, ItemAddress location)
     {
         if (item.CurrentAddress == null)
@@ -197,6 +220,9 @@ public sealed class ObservedInventoryController : Player.PlayerInventoryControll
             }
             if (flag)
             {
+#if DEBUG
+                FikaGlobals.LogError($"Blocked by {DescribeEvent(geventArgs2)}");
+#endif
                 return new PlayerIsBusyError(item, ParentItem.GetRootItem());
             }
         }

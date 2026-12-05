@@ -474,6 +474,7 @@ public sealed partial class FikaServer : MonoBehaviour, INetEventListener, INatP
         RegisterPacket<ProceedRequestPacket, NetPeer>(OnProceedRequestPacketReceived);
         RegisterPacket<KnifeHitPacket, NetPeer>(OnKnifeHitPacketReceived);
         RegisterPacket<QuestSyncPacket, NetPeer>(OnQuestSyncPacketReceived);
+        RegisterPacket<SessionStatsPacket, NetPeer>(OnSessionStatsPacketReceived);
         RegisterPacket<SpawnItemInInventoryPacket, NetPeer>(SpawnItemInInventoryPacketReceived);
         RegisterPacket<CutsceneSkipIntentionPacket, NetPeer>(OnCutsceneSkipIntentionPacketReceived);
         RegisterPacket<CutsceneViewCompletePacket, NetPeer>(OnCutsceneViewCompletePacketReceived);
@@ -493,6 +494,72 @@ public sealed partial class FikaServer : MonoBehaviour, INetEventListener, INatP
         RegisterPacket<CommandPacket, NetPeer>(OnCommandPacketReceived);
     }
 #endif
+
+    public void SendSyncObjectsToPeer(NetPeer peer)
+    {
+        var processor = Singleton<GameWorld>.Instance.SynchronizableObjectLogicProcessor;
+        if (processor == null)
+        {
+            return;
+        }
+
+        foreach (var syncObject in processor.GetSynchronizableObjects())
+        {
+            if (syncObject == null || !syncObject.IsActive)
+            {
+                continue;
+            }
+
+            if (syncObject is TripwireSynchronizableObject tripwire)
+            {
+                SpawnSyncObjectPacket packet = new()
+                {
+                    ObjectType = SynchronizableObjectType.Tripwire,
+                    SubPacket = new SpawnSyncObjectSubPackets.SpawnTripwire()
+                    {
+                        ObjectId = tripwire.ObjectId,
+                        IsStatic = tripwire.IsStatic,
+                        GrenadeTemplate = tripwire.GrenadeTemplateId,
+                        GrenadeId = tripwire.GrenadeItemId,
+                        PlayerRaidId = tripwire.PlacerRaidId,
+                        Position = tripwire.FromPosition,
+                        ToPosition = tripwire.ToPosition,
+                        Rotation = tripwire.transform.rotation
+                    }
+                };
+                SendDataToPeer(ref packet, DeliveryMethod.ReliableOrdered, peer);
+                continue;
+            }
+
+            if (syncObject is AirdropSynchronizableObject airdrop)
+            {
+                var container = airdrop.GetComponentInChildren<LootableContainer>();
+                var item = container != null && container.ItemOwner != null ? container.ItemOwner.RootItem : null;
+                // A plane that has not dropped its crate yet sends the container data when it lands
+                if (item == null)
+                {
+                    continue;
+                }
+
+                SpawnSyncObjectPacket packet = new()
+                {
+                    ObjectType = SynchronizableObjectType.AirDrop,
+                    SubPacket = new SpawnSyncObjectSubPackets.SpawnAirdrop()
+                    {
+                        ObjectId = airdrop.ObjectId,
+                        IsStatic = airdrop.IsStatic,
+                        Position = airdrop.transform.position,
+                        Rotation = airdrop.transform.rotation,
+                        AirdropType = airdrop.AirdropType,
+                        AirdropItem = item,
+                        ContainerId = item.Id,
+                        NetId = container.NetId
+                    }
+                };
+                SendDataToPeer(ref packet, DeliveryMethod.ReliableOrdered, peer);
+            }
+        }
+    }
 
     public void SendAirdropContainerData(EAirdropType containerType, Item item, int ObjectId)
     {
@@ -968,7 +1035,8 @@ public sealed partial class FikaServer : MonoBehaviour, INetEventListener, INatP
             {
                 if (disconnectInfo.Reason != DisconnectReason.RemoteConnectionClose)
                 {
-                    _ = Task.Run(WaitBeforeStopping);
+                    var disconnectedAt = TimeSinceLastPeerDisconnected;
+                    _ = Task.Run(() => WaitBeforeStopping(disconnectedAt));
                 }
                 else
                 {
@@ -980,21 +1048,22 @@ public sealed partial class FikaServer : MonoBehaviour, INetEventListener, INatP
         FikaEventDispatcher.DispatchEvent(new PeerDisconnectedEvent(peer, this));
     }
 
-    private async Task WaitBeforeStopping()
+    private async Task WaitBeforeStopping(DateTime disconnectedAt)
     {
-        var minutes = 0;
-        while (minutes < 5)
+        for (var minutes = 1; minutes <= 5; minutes++)
         {
             await Task.Delay(TimeSpan.FromMinutes(1));
-            minutes++;
+            // A player came back, or the last one dropped again and a newer wait took over
+            if (_netServer.ConnectedPeersCount > 0 || TimeSinceLastPeerDisconnected != disconnectedAt)
+            {
+                return;
+            }
+
             _logger.LogInfo($"Waited {minutes} minutes for reconnect...");
         }
 
-        if (_netServer.ConnectedPeersCount == 0)
-        {
-            _logger.LogInfo("No reconnect was made, stopping session");
-            MainThread.Post(DisconnectHeadless);
-        }
+        _logger.LogInfo("No reconnect was made, stopping session");
+        MainThread.Post(DisconnectHeadless);
     }
 
     private void DisconnectHeadless()
