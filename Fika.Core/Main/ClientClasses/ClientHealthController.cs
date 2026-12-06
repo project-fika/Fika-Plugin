@@ -102,8 +102,18 @@ public sealed class ClientHealthController(Profile.HealthInfo healthInfo, Player
             return;
         }
         
+        // During a transit (or while leaving a raid) the packet sender / network manager can
+        // already be torn down while the health controller keeps ticking - for example when an
+        // active effect expires and NetworkSyncRemoveEffect fires. There is no receiver at this
+        // point, so drop the packet instead of dereferencing a dead network.
+        var packetSender = _fikaPlayer.PacketSender;
+        if (packetSender == null || packetSender.NetworkManager == null)
+        {
+            return;
+        }
+
         var syncPacket = new HealthSyncPacket(packet);
-        _fikaPlayer.PacketSender.NetworkManager.SendPlayerPacket(in syncPacket, _fikaPlayer.NetId, DeliveryMethod.ReliableOrdered, true);
+        packetSender.NetworkManager.SendPlayerPacket(in syncPacket, _fikaPlayer.NetId, DeliveryMethod.ReliableOrdered, true);
     }
 
     public void Revive()
