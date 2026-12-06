@@ -23,27 +23,14 @@ jobs:
   build-and-release:
     runs-on: ubuntu-latest
 
-    env:
-      GameDir: ${{ github.workspace }}/GameRefs
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
-
-      - name: Checkout references
-        uses: actions/checkout@v6
-        with:
-          repository: project-fika/References
-          ref: '48982'
-          path: GameRefs
-          token: ${{ secrets.REFERENCES_TOKEN }}
 
       - name: Set up .NET
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.0.x'
-          cache: true
-          cache-dependency-path: 'Fika.Core/packages.lock.json'
 
       - name: Restore dependencies
         run: dotnet restore Fika-Plugin.slnx
