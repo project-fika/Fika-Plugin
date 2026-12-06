@@ -13,12 +13,13 @@ using Fika.Core.Main.Utils;
 using Fika.Core.Networking.Http;
 using Fika.Core.UI.Models;
 using HarmonyLib;
-using System.Text.Json.Serialization;
 using SPTushonka.Reflection.Patching;
 using TMPro;
 using static Fika.Core.UI.FikaUIGlobals;
 using System;
 using Il2CppInterop.Runtime.Injection;
+using Il2CppInterop.Runtime.InteropTypes.Arrays;
+using Il2CppInterop.Runtime.InteropTypes.Fields;
 
 namespace Fika.Core.UI.Patches;
 
@@ -208,11 +209,7 @@ public sealed class ItemContext_Patch : ModulePatch
                             Singleton<GUISounds>.Instance.PlayUISound(EUISoundType.TradeOperationComplete);
                             Singleton<ClientApplication<IEftSession>>.Instance
                                 .GetClientBackEndSession()
-                                .SendOperationRightNow(new SendItemsPayload
-                                {
-                                    ItemIds = items,
-                                    Target = availableUsers[player]
-                                }, new Action<IResult>(ar =>
+                                .SendOperationRightNow(new SendItemsPayload(items, availableUsers[player]), new Action<IResult>(ar =>
                                 {
                                     if (ar.Failed)
                                     {
@@ -231,25 +228,24 @@ public sealed class ItemContext_Patch : ModulePatch
         }
     }
 
+    // The client serializes operations with its own Newtonsoft, which only sees il2cpp fields and names them as declared
     public sealed class SendItemsPayload : CommandWithOwner
     {
+        public Il2CppStringField Action;
+        public Il2CppReferenceField<Il2CppStringArray> itemIds;
+        public Il2CppStringField target;
+
         public SendItemsPayload(IntPtr pointer) : base(pointer)
         {
         }
 
-        public SendItemsPayload() : base(ClassInjector.DerivedConstructorPointer<SendItemsPayload>())
+        public SendItemsPayload(string[] ids, string receiver) : base(ClassInjector.DerivedConstructorPointer<SendItemsPayload>())
         {
             ClassInjector.DerivedConstructorBody(this);
             ClassInjector.InvokeBaseConstructor<CommandWithOwner>(this);
+            Action.Set("SendToPlayer");
+            itemIds.Set(new Il2CppStringArray(ids));
+            target.Set(receiver);
         }
-
-        [JsonPropertyName("Action")]
-        public string Action = "SendToPlayer";
-
-        [JsonPropertyName("itemIds")]
-        public string[] ItemIds;
-
-        [JsonPropertyName("target")]
-        public string Target;
     }
 }
