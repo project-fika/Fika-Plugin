@@ -12,6 +12,15 @@
           "HarmonyX": "2.7.0"
         }
       },
+      "EscapeFromTushonka.GameLibs": {
+        "type": "Direct",
+        "requested": "[0.16.9.5-*, )",
+        "resolved": "0.16.9.5-40743.2",
+        "contentHash": "qPBnRjNqbBTLnbJxZtN1Ngeaff9NkLBXgg2y3ndE6GqpDWIqxxj1C5XTGZDo/ZSx12gmHlaWOWN6tpVhCh1rVA==",
+        "dependencies": {
+          "UnityEngine.Modules": "[2022.3.43]"
+        }
+      },
       "Microsoft.NETFramework.ReferenceAssemblies": {
         "type": "Direct",
         "requested": "[1.0.3, )",
@@ -20,6 +29,18 @@
         "dependencies": {
           "Microsoft.NETFramework.ReferenceAssemblies.net461": "1.0.3"
         }
+      },
+      "SPTushonka.Modules": {
+        "type": "Direct",
+        "requested": "[4.1.*, )",
+        "resolved": "4.1.6",
+        "contentHash": "vo+pSw29oqB3v4DSo/EidgCZZMhHutg/ZSTZlpC1qwoLAQKOAdCn8CKFVFeWhtb72vYwdve1mONyhXM7TcTiSQ=="
+      },
+      "System.Runtime.CompilerServices.Unsafe": {
+        "type": "Direct",
+        "requested": "[6.0.0, )",
+        "resolved": "6.0.0",
+        "contentHash": "/iUeP3tq1S0XdNNoMz5C9twLSrM/TH+qElHkXWaPvuNOt+99G75NrV0OS2EqHx5wMN7popYjpc8oTjC1y16DLg=="
       },
       "UnityEngine.Modules": {
         "type": "Direct",
