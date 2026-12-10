@@ -129,8 +129,15 @@ public sealed class ClientHealthController : PlayerHealthController
             return;
         }
 
+        // Health keeps syncing for a moment after the player is disposed at raid end, when the sender is gone
+        var sender = _fikaPlayer.PacketSender;
+        if (sender == null || sender.NetworkManager == null)
+        {
+            return;
+        }
+
         var syncPacket = new HealthSyncPacket(packet);
-        _fikaPlayer.PacketSender.NetworkManager.SendPlayerPacket(in syncPacket, _fikaPlayer.NetId, DeliveryMethod.ReliableOrdered, true);
+        sender.NetworkManager.SendPlayerPacket(in syncPacket, _fikaPlayer.NetId, DeliveryMethod.ReliableOrdered, true);
     }
 
     public void Revive()
