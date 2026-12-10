@@ -39,10 +39,8 @@ It is recommended to check in with our developers on Discord before spending tim
 
 ## Setup
 
-1. Copy-paste the contents of `EscapeFromTarkov_Data/Managed/` into
-    `References/`
-2. Copy-paste from SPT.Modules `project/Shared/Hollowed/hollowed.dll` into
-    `References/`
+The game, SPT and BepInEx references are restored from `nuget.sp-tushonka.com`, set up in `nuget.config`. Nothing has
+to be copied from a game installation.
 
 ## Build
 
@@ -52,9 +50,6 @@ It is recommended to check in with our developers on Discord before spending tim
 ---------- | ------------------------------
 PowerShell | `dotnet build`
 VSCode     | `Terminal > Run Build Task...`
-
-You have to create a `References` folder and populate it with the required
-dependencies from your game installation for the project to build.
 
 ## Licenses
 
