@@ -10,6 +10,7 @@ internal static class ObservedPlayersAside
     private readonly record struct SetAsidePlayer(int Index, Player Player);
 
     private static readonly List<SetAsidePlayer> _setAside = [];
+    private static readonly List<System.Action> _afterAside = [];
     private static int _depth;
     private static CutscenesClientController _viewsEnabledWhileAside;
 
@@ -61,6 +62,28 @@ internal static class ObservedPlayersAside
         var controller = _viewsEnabledWhileAside;
         _viewsEnabledWhileAside = null;
         controller?.EnableNoCutsceneObjectsViews();
+
+        var queued = _afterAside.ToArray();
+        _afterAside.Clear();
+        foreach (var action in queued)
+        {
+            action();
+        }
+    }
+
+    /// <summary>
+    ///     Run work that reads the player list once the set aside players are back in it
+    /// </summary>
+    /// <param name="action">Work to run</param>
+    public static void RunAfter(System.Action action)
+    {
+        if (IsAside)
+        {
+            _afterAside.Add(action);
+            return;
+        }
+
+        action();
     }
 
     public static void ViewsEnabled(CutscenesClientController controller)

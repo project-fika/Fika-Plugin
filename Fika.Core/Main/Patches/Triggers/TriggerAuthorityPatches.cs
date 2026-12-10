@@ -1,9 +1,11 @@
 using System.Reflection;
+using CommonAssets.Scripts.Cutscenes;
 using CommonAssets.Scripts.Game.GameTriggers.Handlers;
 using CommonAssets.Scripts.Game.Terminal;
 using EFT.GameTriggers;
 using EFT.GlobalEvents;
 using Fika.Core.Main.Components;
+using Fika.Core.Main.Patches.Cutscenes;
 using Fika.Core.Main.Utils;
 using HarmonyLib;
 using SPTushonka.Reflection.Patching;
@@ -153,6 +155,11 @@ public static class TriggerAuthorityPatches
         }
     }
 
+    /// <summary>
+    ///     Breaks the Terminal cabinets on the host when the base attack cutscene ends, like the dedicated server. The
+    ///     client build breaks them while the scene loads, before its cabinet handlers listen and before any player
+    ///     counts towards the group size
+    /// </summary>
     public class ElectricalCabinetSelectorStart : ModulePatch
     {
         protected override MethodBase GetTargetMethod()
@@ -160,10 +167,40 @@ public static class TriggerAuthorityPatches
             return AccessTools.Method(typeof(ElectricalCabinetSelector), nameof(ElectricalCabinetSelector.Start));
         }
 
+        // Runs before the SPTushonka solo prefix on the same method, which then leaves the selector alone
         [PatchPrefix]
-        public static bool Prefix()
+        [HarmonyPriority(Priority.First)]
+        public static bool Prefix(ElectricalCabinetSelector __instance)
         {
-            return !FikaTriggerSync.ActiveOnClient;
+            if (FikaTriggerSync.ActiveOnClient)
+            {
+                return false;
+            }
+
+            var events = GlobalEventsController.Instance;
+            if (events == null)
+            {
+                return true;
+            }
+
+            var selector = __instance;
+            var setUp = false;
+            selector._unsubscribeAction = events.SubscribeOnEvent<CutSceneEndEvent>(new System.Action<CutSceneEndEvent>(endEvent =>
+            {
+                if (setUp || endEvent.cutsceneId != ElectricalCabinetSelector.CUTSCENE_ID)
+                {
+                    return;
+                }
+
+                setUp = true;
+                // The cutscene ends while observed players are set aside, which would count every group as solo
+                ObservedPlayersAside.RunAfter(() =>
+                {
+                    selector._unsubscribeAction?.Invoke();
+                    selector.SetupCabinets();
+                });
+            }));
+            return false;
         }
     }
 }
