@@ -75,6 +75,18 @@ public readonly struct WorldInteractionPacket : IPlayerPacket
                     player.ExecuteInteraction(worldInteractiveObject, keyHandler.UnlockResult.Value);
                     return;
                 }
+                else if (InteractionType == EInteractionType.Unlock && InteractionStage == EInteractionStage.Execute)
+                {
+                    // A door casts the result to its key result when an unlock executes, a plain result throws
+                    var success = GetKeyHandler(player, worldInteractiveObject, out var keyHandler);
+                    if (!success)
+                    {
+                        return;
+                    }
+
+                    interactionResult = keyHandler.UnlockResult.Value;
+                    action = null;
+                }
                 else
                 {
                     interactionResult = new InteractionResult(InteractionType);
