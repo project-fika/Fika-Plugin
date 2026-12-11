@@ -19,6 +19,11 @@ public sealed class GameWorld_ThrowItem_Patch : ModulePatch
     [PatchPostfix]
     public static void Postfix(LootItem __result, IPlayer player)
     {
+        if (FikaBackendUtils.IsTutorial)
+        {
+            return;
+        }
+
         if (__result is ObservedLootItem observedLootItem)
         {
             if (player.IsYourPlayer || player.IsAI)
