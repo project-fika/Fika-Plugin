@@ -251,7 +251,7 @@ public sealed class CoopGame : BaseLocalGame<EftGamePlayerOwner>, IFikaGame, ICl
 
     private async Task<LocalPlayer> PlayerFactoryAsync(GameWorld gameWorld, int playerId, Vector3 position, Quaternion rotation, string layerName, string prefix, EPointOfView pointOfView, Profile profile, bool aiControl, EUpdateQueue updateQueue, Player.EUpdateMode armsUpdateMode, Player.EUpdateMode bodyUpdateMode, CharacterControllerSpawner.Mode characterControllerMode, Il2CppSystem.Func<float> getSensitivity, Il2CppSystem.Func<float> getAimingSensitivity, IStatisticsManager statisticsManager, IEftSession session, ELocalMode localMode)
     {
-        if (!TransitController.IsTransit(profile.Id, out int _) && !FikaBackendUtils.IsReconnect)
+        if (profile.Side != EPlayerSide.Savage && !TransitController.IsTransit(profile.Id, out int _) && !FikaBackendUtils.IsReconnect)
         {
             profile.SetSpawnedInSession(false);
         }
