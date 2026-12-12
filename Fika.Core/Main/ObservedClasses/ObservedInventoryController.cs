@@ -348,6 +348,24 @@ public sealed class ObservedInventoryController : Player.PlayerInventoryControll
     OperationCreationResult IOperationHandler.CreateOperationFromDescriptor(InventoryOperationDescriptor descriptor)
     {
         UpdateOperationId(descriptor);
+        if (descriptor is PurchaseTraderServiceOperationDescriptor purchaseDescriptor)
+        {
+            SetServiceAvailable(purchaseDescriptor.ServiceType);
+        }
+
         return descriptor.ToInventoryOperation(_fikaPlayer);
+    }
+
+    private void SetServiceAvailable(ETraderServiceType serviceType)
+    {
+        if (!Singleton<GlobalConfiguration>.Instance.ServicesData.TryGetValue(serviceType, out var serviceData))
+        {
+            return;
+        }
+
+        if (Profile.TradersInfo.TryGetValue(serviceData.TraderId, out var traderInfo))
+        {
+            traderInfo.SetServiceAvailability(serviceType, true, traderInfo.IsServiceAlreadyPurchased(serviceType));
+        }
     }
 }
