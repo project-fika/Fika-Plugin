@@ -938,6 +938,7 @@ public sealed class FikaConfig(ConfigFile config)
         if (clientConfig.ReviveConfig.Enabled)
         {
             new InteractionContextHelper_GetAvailableActions_Patch().Enable();
+            new DeadBodiesController_AddBody_Patch().Enable();
         }
 
         clientConfig.LogValues();
