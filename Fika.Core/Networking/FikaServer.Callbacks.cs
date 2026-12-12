@@ -1067,7 +1067,7 @@ public sealed partial class FikaServer
 
                     if (result.Failed)
                     {
-                        _logger.LogError($"ItemControllerExecutePacket::Operation conversion failed: {result.Error}");
+                        _logger.LogError($"ItemControllerExecutePacket::Unable to process {packet.Descriptor.GetIl2CppType().Name} from netId {packet.NetId} ({playerToApply.Profile?.Nickname}), error: {result.Error}");
                         var errorPacket = new OperationCallbackPacket(packet.NetId, packet.CallbackId, EOperationStatus.Failed, result.Error.ToString());
                         SendGenericPacketToPeer(in errorPacket, DeliveryMethod.ReliableOrdered, peer);
 

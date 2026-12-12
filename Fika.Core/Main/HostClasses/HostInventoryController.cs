@@ -148,6 +148,13 @@ public sealed class HostInventoryController : BaseInventoryController
             }
         }
 
+        // Do not replicate client side quest items
+        if (operation is ExamineOperation examineOperation && examineOperation._item.QuestItem)
+        {
+            base.Execute(operation, callback);
+            return;
+        }
+
         // Do not replicate search operations or studying tapes
         if (operation is SinglePlayerSearchContentOperation or StudyItemPlayerOperation)
         {

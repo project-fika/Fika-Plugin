@@ -183,6 +183,13 @@ public sealed class ClientInventoryController : BaseInventoryController
             return;
         }
 
+        // Do not replicate client side quest items
+        if (operation is ExamineOperation examineOperation && examineOperation._item.QuestItem)
+        {
+            base.Execute(operation, callback);
+            return;
+        }
+
         // Do not replicate search operations or studying tapess
         if (operation is SinglePlayerSearchContentOperation or SetDialogProgressOperation or StudyItemPlayerOperation) // search for "DialogController not available"
         {
