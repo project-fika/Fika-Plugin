@@ -585,7 +585,7 @@ public static class RequestSubPackets
                 };
 
                 var allowed = Math.Min(remaining, player.Profile.GetBattlePassDocumentLimitRemainingForRaid());
-                foreach (var index in SelectDocuments(gameWorld, allowed))
+                foreach (var index in SelectDocuments(server, gameWorld, allowed))
                 {
                     var lootItem = gameWorld._battlePassDocumentLootItems[index];
                     var item = lootItem.Item.CloneItem(null);
@@ -640,13 +640,50 @@ public static class RequestSubPackets
             return inWorld;
         }
 
-        private static List<int> SelectDocuments(GameWorld gameWorld, int count)
+        /// <summary>
+        ///     Spawn the host player's own documents at the spots every other player gets theirs
+        /// </summary>
+        /// <param name="gameWorld">World to spawn the documents in</param>
+        /// <param name="player">The host's player</param>
+        public static void SpawnSyncedForHost(GameWorld gameWorld, EFT.Player player)
+        {
+            var server = Singleton<FikaServer>.Instance;
+            var allowed = player.Profile.GetBattlePassDocumentLimitRemainingForRaid();
+            foreach (var index in SelectDocuments(server, gameWorld, allowed))
+            {
+                var lootItem = gameWorld._battlePassDocumentLootItems[index];
+                gameWorld.SpawnBattlePassDocument(lootItem, lootItem.Item.CloneItem(null), player.ProfileId);
+            }
+        }
+
+        private static List<int> SelectDocuments(FikaServer server, GameWorld gameWorld, int count)
         {
             var documents = gameWorld._battlePassDocumentLootItems;
             var total = documents != null ? documents.Count : 0;
             if (count <= 0 || total == 0)
             {
                 return [];
+            }
+
+            if (FikaPlugin.Instance.Settings.SyncBattlePassDocumentSpawns)
+            {
+                var order = server.BattlePassDocumentOrder;
+                if (order.Count != total)
+                {
+                    order.Clear();
+                    for (var i = 0; i < total; i++)
+                    {
+                        order.Add(i);
+                    }
+
+                    for (var i = total - 1; i > 0; i--)
+                    {
+                        var swap = UnityEngine.Random.Range(0, i + 1);
+                        (order[i], order[swap]) = (order[swap], order[i]);
+                    }
+                }
+
+                return order.GetRange(0, Math.Min(count, total));
             }
 
             List<int> pool = new(total);

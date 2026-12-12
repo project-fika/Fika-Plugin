@@ -142,6 +142,11 @@ public sealed partial class FikaServer : MonoBehaviour, INetEventListener, INatP
     /// </summary>
     public Dictionary<int, BattlePassDocumentsRequest> BattlePassDocuments { get; } = [];
 
+    /// <summary>
+    ///     Document spots in the order every player gets them when the server syncs battle pass documents
+    /// </summary>
+    public List<int> BattlePassDocumentOrder { get; } = [];
+
     private int _sendRate;
     private NetPacketProcessor _packetProcessor;
     private FikaPlayer _hostPlayer;

@@ -126,6 +126,7 @@ public static class NetManagerUtils
                 server.ReadyClients = 0;
                 server.LocationReceived = false;
                 server.BattlePassDocuments.Clear();
+                server.BattlePassDocumentOrder.Clear();
                 server.ClearQuestSyncs();
                 return;
             }

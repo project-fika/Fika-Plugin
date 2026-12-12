@@ -20,11 +20,17 @@ public sealed class GameWorld_ManageBattlePassDocumentLoot_Patch : ModulePatch
     }
 
     [PatchPrefix]
-    public static bool Prefix(Player player)
+    public static bool Prefix(GameWorld __instance, Player player)
     {
         if (FikaBackendUtils.IsServer)
         {
-            return true;
+            if (!FikaPlugin.Instance.Settings.SyncBattlePassDocumentSpawns || !player.IsYourPlayer)
+            {
+                return true;
+            }
+
+            BattlePassDocumentsRequest.SpawnSyncedForHost(__instance, player);
+            return false;
         }
 
         if (player is not FikaPlayer fikaPlayer)

@@ -135,6 +135,7 @@ public sealed class FikaConfig(ConfigFile config)
     public bool AllowSpectateBots { get; set; }
     public bool InstantLoad { get; set; }
     public bool FastLoad { get; set; }
+    public bool SyncBattlePassDocumentSpawns { get; set; }
     public ClientReviveConfig ReviveConfig { get; set; }
     #endregion
 
@@ -933,6 +934,7 @@ public sealed class FikaConfig(ConfigFile config)
         AllowSpectateBots = clientConfig.AllowSpectateBots;
         InstantLoad = clientConfig.InstantLoad;
         FastLoad = clientConfig.FastLoad && !InstantLoad; // can only use one, prioritize InstantLoad
+        SyncBattlePassDocumentSpawns = clientConfig.SyncBattlePassDocumentSpawns;
         ReviveConfig = clientConfig.ReviveConfig;
 
         if (clientConfig.ReviveConfig.Enabled)

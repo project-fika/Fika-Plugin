@@ -65,6 +65,9 @@ public struct ClientConfigModel
     [JsonPropertyName("fastLoad")]
     public bool FastLoad { get; set; }
 
+    [JsonPropertyName("syncBattlePassDocumentSpawns")]
+    public bool SyncBattlePassDocumentSpawns { get; set; }
+
     [JsonPropertyName("reviveConfig")]
     public ClientReviveConfig ReviveConfig { get; set; }
 
