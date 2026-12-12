@@ -22,6 +22,14 @@ public class MatchmakerAcceptScreen_Show_Patch : ModulePatch
     {
         FikaBackendUtils.IsScav = raidSettings.IsScav;
 
+        if (raidSettings.IsScav)
+        {
+            var timeAndWeather = raidSettings.TimeAndWeatherSettings;
+            timeAndWeather.HourOfDay = -1;
+            timeAndWeather.TimeFlowType = ETimeFlowType.x1;
+            raidSettings.TimeAndWeatherSettings = timeAndWeather;
+        }
+
         var newMatchMaker = __instance.gameObject.GetOrAddComponent<MatchMakerUIScript>();
         newMatchMaker.RaidSettings = raidSettings;
         newMatchMaker.AcceptButton = __instance._acceptButton;
