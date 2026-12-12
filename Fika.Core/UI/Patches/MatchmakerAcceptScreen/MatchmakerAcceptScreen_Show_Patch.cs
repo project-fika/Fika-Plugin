@@ -28,6 +28,9 @@ public class MatchmakerAcceptScreen_Show_Patch : ModulePatch
             timeAndWeather.HourOfDay = -1;
             timeAndWeather.TimeFlowType = ETimeFlowType.x1;
             raidSettings.TimeAndWeatherSettings = timeAndWeather;
+            var waves = raidSettings.WavesSettings;
+            waves.IsBosses = true;
+            raidSettings.WavesSettings = waves;
         }
 
         var newMatchMaker = __instance.gameObject.GetOrAddComponent<MatchMakerUIScript>();
