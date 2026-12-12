@@ -1,4 +1,5 @@
 ﻿using EFT.UI;
+using System.Linq;
 using System.Reflection;
 using EFT;
 using Fika.Core.Main.Utils;
@@ -11,12 +12,12 @@ namespace Fika.Core.UI.Patches.MainMenuUI;
 /// <summary>
 /// Sets the presence to in stash when the player opens the inventory
 /// </summary>
-public class InventoryScreen_ShowTab_Patch : ModulePatch
+public class InventoryScreen_Show_Patch : ModulePatch
 {
     protected override MethodBase GetTargetMethod()
     {
-        // The controller's ShowAction is virtual, and patching it makes the original call dispatch back into the patch
-        return typeof(InventoryScreen).GetMethod(nameof(InventoryScreen.ShowTab));
+        return typeof(InventoryScreen).GetMethods()
+            .First(x => x.Name == nameof(InventoryScreen.Show) && x.GetParameters().Length > 1);
     }
 
     [PatchPostfix]

@@ -63,6 +63,7 @@ public class MainMenuUIScript : MonoBehaviour
     private List<GameObject> _players;
     private DateTime _lastRefresh;
     private DateTime _lastSet;
+    private EFikaPlayerPresence _lastPresence;
     private RectTransform _transformToScale;
     private IMatchmakerSession<RaidSettings> _backendSession;
 
@@ -471,6 +472,11 @@ public class MainMenuUIScript : MonoBehaviour
 
     public void UpdatePresence(EFikaPlayerPresence presence)
     {
+        if (presence == _lastPresence)
+        {
+            return;
+        }
+
         // Prevent spamming going back and forth to the main menu causing server lag for no reason
         if ((DateTime.Now - _lastSet).TotalSeconds < _minSecondsToWait)
         {
@@ -478,6 +484,7 @@ public class MainMenuUIScript : MonoBehaviour
         }
 
         _lastSet = DateTime.Now;
+        _lastPresence = presence;
         FikaSetPresence data = new(presence);
         FikaRequestHandler.SetPresence(data);
     }
