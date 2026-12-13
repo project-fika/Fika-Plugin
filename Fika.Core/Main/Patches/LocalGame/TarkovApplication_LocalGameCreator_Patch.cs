@@ -108,7 +108,7 @@ public sealed class TarkovApplication_LocalGameCreator_Patch : ModulePatch
             throw new NullReferenceException("Backend session was null when initializing game!");
         }
 
-        var profile = session.GetProfileBySide(raidSettings.Side);
+        var profile = instance.GetProfileForLocalGame();
 
         profile.Inventory.Stash = null;
         profile.Inventory.QuestStashItems = null;
