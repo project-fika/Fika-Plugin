@@ -523,10 +523,10 @@ public static class FikaSerializationExtensions
         writer.Put(traderService.CanAfford);
         writer.Put(traderService.WasPurchasedInThisRaid);
         writer.Put(traderService.ItemsToPay.Count);
-        foreach ((var id, var amount) in traderService.ItemsToPay)
+        foreach (var itemToPay in traderService.ItemsToPay)
         {
-            writer.PutMongoID(id);
-            writer.Put(amount);
+            writer.PutMongoID(itemToPay.Key);
+            writer.Put(itemToPay.Value);
         }
         var uniqueAmount = traderService.UniqueItems.Length;
         writer.Put(uniqueAmount);
