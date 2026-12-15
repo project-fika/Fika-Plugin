@@ -11,9 +11,9 @@ namespace Fika.Core.Main.ClientClasses.HandsControllers;
 /// <summary>
 /// This is only used by AI
 /// </summary>
-public class FikaClientQuickGrenadeController : Player.QuickGrenadeThrowHandsController
+public sealed class FikaClientQuickGrenadeController : Player.QuickGrenadeThrowHandsController
 {
-    protected FikaPlayer _fikaPlayer;
+    private FikaPlayer _fikaPlayer;
 
     public static FikaClientQuickGrenadeController Create(FikaPlayer player, ThrowWeap item)
     {

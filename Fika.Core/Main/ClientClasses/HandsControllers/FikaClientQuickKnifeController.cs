@@ -12,9 +12,9 @@ using Fika.Core.Networking.Packets.World;
 
 namespace Fika.Core.Main.ClientClasses.HandsControllers;
 
-public class FikaClientQuickKnifeController : Player.QuickKnifeKickController
+public sealed class FikaClientQuickKnifeController : Player.QuickKnifeKickController
 {
-    protected FikaPlayer _fikaPlayer;
+    private FikaPlayer _fikaPlayer;
 
     public static FikaClientQuickKnifeController Create(FikaPlayer player, KnifeComponent item)
     {

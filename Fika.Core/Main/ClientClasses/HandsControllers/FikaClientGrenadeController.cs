@@ -11,9 +11,9 @@ using Fika.Core.Networking.Packets.FirearmController.SubPackets;
 
 namespace Fika.Core.Main.ClientClasses.HandsControllers;
 
-public class FikaClientGrenadeController : Player.GrenadeHandsController
+public sealed class FikaClientGrenadeController : Player.GrenadeHandsController
 {
-    protected FikaPlayer _fikaPlayer;
+    private FikaPlayer _fikaPlayer;
     private bool _isClient;
 
     public static FikaClientGrenadeController Create(FikaPlayer player, ThrowWeap item)

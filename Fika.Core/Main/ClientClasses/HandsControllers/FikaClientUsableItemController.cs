@@ -1,16 +1,14 @@
-﻿using System.Net.Sockets;
-using EFT.InventoryLogic;
+﻿using EFT.InventoryLogic;
 using Fika.Core.Main.Players;
 using Fika.Core.Main.Utils;
-using Fika.Core.Networking.Packets.Player.Common;
 using Fika.Core.Networking.Packets.Player.Common.SubPackets;
 using static EFT.Player;
 
 namespace Fika.Core.Main.ClientClasses.HandsControllers;
 
-public class FikaClientUsableItemController : UsableItemController
+public sealed class FikaClientUsableItemController : UsableItemController
 {
-    protected FikaPlayer _fikaPlayer;
+    private FikaPlayer _fikaPlayer;
 
     public static FikaClientUsableItemController Create(FikaPlayer player, Item item)
     {
