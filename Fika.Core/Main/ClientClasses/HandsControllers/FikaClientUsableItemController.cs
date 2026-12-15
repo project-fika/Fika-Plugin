@@ -1,21 +1,39 @@
-﻿using System.Net.Sockets;
-using EFT.InventoryLogic;
+﻿using EFT.InventoryLogic;
 using Fika.Core.Main.Players;
-using Fika.Core.Networking.Packets.Player.Common;
+using Fika.Core.Main.Utils;
 using Fika.Core.Networking.Packets.Player.Common.SubPackets;
 using static EFT.Player;
 
 namespace Fika.Core.Main.ClientClasses.HandsControllers;
 
-public class FikaClientUsableItemController : UsableItemController
+public sealed class FikaClientUsableItemController : UsableItemController
 {
-    protected FikaPlayer _fikaPlayer;
+    private FikaPlayer _fikaPlayer;
 
     public static FikaClientUsableItemController Create(FikaPlayer player, Item item)
     {
         var controller = CreateController<FikaClientUsableItemController>(player, item);
         controller._fikaPlayer = player;
         return controller;
+    }
+
+    private void OnDestroy()
+    {
+        // this is a workaround for a base game bug where if an operation gets rejected in an online game,
+        // the gameObject is forcefully removed and delegates remain forever which causes NREs
+        UnsubEvents();
+    }
+
+    /// <summary>
+    /// Unsubscribes from all events
+    /// </summary>
+    private void UnsubEvents()
+    {
+#if DEBUG
+        FikaGlobals.LogInfo("Clearing delegates");
+#endif
+        _player.MovementContext.OnStateChanged -= StateChangedHandler;
+        _player.Physical.OnSprintStateChangedEvent -= SprintStateChangedEvent;
     }
 
     public override void CompassStateHandler(bool isActive)

@@ -8,16 +8,15 @@ using EFT.NetworkPackets;
 using Fika.Core.Main.Players;
 using Fika.Core.Main.Utils;
 using Fika.Core.Networking;
-using Fika.Core.Networking.Packets.FirearmController;
 using Fika.Core.Networking.Packets.FirearmController.SubPackets;
 using Fika.Core.Networking.Packets.World;
 using KnifePacket = Fika.Core.Networking.Packets.FirearmController.SubPackets.KnifePacket;
 
 namespace Fika.Core.Main.ClientClasses.HandsControllers;
 
-public class FikaClientKnifeController : Player.KnifeController
+public sealed class FikaClientKnifeController : Player.KnifeController
 {
-    protected FikaPlayer _fikaPlayer;
+    private FikaPlayer _fikaPlayer;
 
     public static FikaClientKnifeController Create(FikaPlayer player, KnifeComponent item)
     {

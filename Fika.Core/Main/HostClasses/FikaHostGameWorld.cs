@@ -109,6 +109,12 @@ public class FikaHostGameWorld : ClientLocalGameWorld
 
     public override void Dispose()
     {
+        // this clears all flare subscribers that are never cleared in the base game
+        var ged = Singleton<GlobalEventDispatcher>.Instance;
+        if (ged != null)
+        {
+            ged.gdelegate29_0 = null;
+        }
         base.Dispose();
         Singleton<FikaHostGameWorld>.Release(this);
         MineManager.OnExplosion -= OnMineExplode;

@@ -164,7 +164,9 @@ public sealed class ClientInventoryController : BaseInventoryController
         handler.Set(this, operation, callback);
         var operationNum = AddOperationCallback(operation, handler.ServerStatusDelegate);
         var packet = new InventoryPacket(FikaPlayer.NetId, operation);
-        FikaPlayer.PacketSender.NetworkManager.SendGenericPacket(in packet, DeliveryMethod.ReliableOrdered, true);
+        // The host relays the operation once it has accepted it.
+        // Broadcasting here as well runs it twice on the other clients
+        FikaPlayer.PacketSender.NetworkManager.SendGenericPacket(in packet, DeliveryMethod.ReliableOrdered);
 #if DEBUG
         ConsoleScreen.Log($"InvOperation: {operation.GetType().Name}, Id: {operation.Id}");
 #endif

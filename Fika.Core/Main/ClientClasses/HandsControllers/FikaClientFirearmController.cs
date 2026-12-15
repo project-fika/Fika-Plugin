@@ -29,6 +29,25 @@ public class FikaClientFirearmController : Player.FirearmController
         return controller;
     }
 
+    private void OnDestroy()
+    {
+        // this is a workaround for a base game bug where if an operation gets rejected in an online game,
+        // the gameObject is forcefully removed and delegates remain forever which causes NREs
+        UnsubEvents();
+    }
+
+    /// <summary>
+    /// Unsubscribes from all events
+    /// </summary>
+    private void UnsubEvents()
+    {
+#if DEBUG
+        FikaGlobals.LogInfo("Clearing delegates");
+#endif
+        _player.MovementContext.OnStateChanged -= StateChangedHandler;
+        _player.Physical.OnSprintStateChangedEvent -= SprintStateChangedEvent;
+    }
+
     public void SendLightStates(in LightStatesPacket packet)
     {
         _fikaPlayer.PacketSender.NetworkManager.SendFirearmPacket(in packet, _fikaPlayer.NetId, DeliveryMethod.ReliableOrdered, true);
