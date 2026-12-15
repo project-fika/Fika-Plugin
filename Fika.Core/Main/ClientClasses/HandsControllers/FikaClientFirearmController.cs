@@ -16,7 +16,7 @@ namespace Fika.Core.Main.ClientClasses.HandsControllers;
 
 public class FikaClientFirearmController : Player.FirearmController
 {
-    private FikaPlayer _fikaPlayer;
+    protected FikaPlayer _fikaPlayer;
     private bool _isClient;
     private bool _isGrenadeLauncher;
 
