@@ -73,7 +73,7 @@ public sealed class FikaPlugin : BaseUnityPlugin
     internal FikaNotificationManager NotificationManager { get; set; }
 
 #if RELEASE || GOLDMASTER
-    private static readonly System.Version _requiredServerVersion = new("2.4.1");
+    private static readonly System.Version _requiredServerVersion = new("2.4.2");
 #endif
     private PatchManager _patchManager;
     private TarkovApplication _tarkovApp;
