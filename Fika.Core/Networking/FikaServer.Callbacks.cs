@@ -5,7 +5,6 @@ using EFT.Communications;
 using EFT.Interactive;
 using EFT.InventoryLogic;
 using Fika.Core.Main.ClientClasses;
-using Fika.Core.Main.Factories;
 using Fika.Core.Main.GameMode;
 using Fika.Core.Main.HostClasses;
 using Fika.Core.Main.ObservedClasses;
@@ -20,7 +19,6 @@ using static Fika.Core.Networking.Packets.Debug.CommandPacket;
 using Fika.Core.ConsoleCommands;
 #endif
 using Fika.Core.Networking.Packets.FirearmController;
-using Fika.Core.Networking.Packets.Generic;
 using Fika.Core.Networking.Packets.Generic.SubPackets;
 using Fika.Core.Networking.Packets.Player;
 using Fika.Core.Networking.Packets.Player.Common;
@@ -171,6 +169,15 @@ public sealed partial class FikaServer
         {
             CallbackId = packet.CallbackId
         };
+
+#if DEBUG
+        if (_rejectProceedOperations)
+        {
+            response.Error = "Automatic rejection";
+            SendDataToPeer(ref response, DeliveryMethod.ReliableOrdered, peer);
+            return;
+        }
+#endif
 
         if (!CoopHandler.Players.TryGetValue(packet.NetId, out var player))
         {
@@ -867,11 +874,19 @@ public sealed partial class FikaServer
                     {
                         ConsoleScreen.Log($"Received InvOperation: {result.Value.GetType().Name}, Id: {result.Value.Id}");
                     }
+
+                    if (_rejectInventoryOperations)
+                    {
+                        _logger.LogError($"OnInventoryPacketReceived::Rejected automatically");
+                        var errorPacket = new OperationCallbackPacket(packet.NetId, packet.CallbackId, EOperationStatus.Failed, "Automatic rejection");
+                        SendGenericPacketToPeer(in errorPacket, DeliveryMethod.ReliableOrdered, peer);
+                        return;
+                    }
 #endif
 
                     if (result.Failed)
                     {
-                        _logger.LogError($"ItemControllerExecutePacket::Operation conversion failed: {result.Error}");
+                        _logger.LogError($"OnInventoryPacketReceived::Operation conversion failed: {result.Error}");
                         var errorPacket = new OperationCallbackPacket(packet.NetId, packet.CallbackId, EOperationStatus.Failed, result.Error.ToString());
                         SendGenericPacketToPeer(in errorPacket, DeliveryMethod.ReliableOrdered, peer);
 
@@ -895,7 +910,7 @@ public sealed partial class FikaServer
             }
             catch (Exception exception)
             {
-                _logger.LogError($"ItemControllerExecutePacket::Exception thrown: {exception}");
+                _logger.LogError($"OnInventoryPacketReceived::Exception thrown: {exception}");
                 var errorPacket = new OperationCallbackPacket(packet.NetId, packet.CallbackId, EOperationStatus.Failed, exception.Message);
                 SendGenericPacketToPeer(in errorPacket, DeliveryMethod.ReliableOrdered, peer);
 
