@@ -1,7 +1,7 @@
 ﻿using System.Reflection;
 using EFT;
 using Fika.Core.Main.Players;
-using SPTushonka.Reflection.Patching;
+using SPT.Reflection.Patching;
 
 namespace Fika.Core.Main.Patches.Revival;
 
