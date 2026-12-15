@@ -43,6 +43,8 @@ namespace Fika.Core;
 [BepInDependency("com.SPT.singleplayer", BepInDependency.DependencyFlags.HardDependency)] // This is used so that we guarantee to load after spt-singleplayer, that way we can disable its patches
 [BepInDependency("com.SPT.core", BepInDependency.DependencyFlags.HardDependency)] // This is used so that we guarantee to load after spt-core, that way we can disable its patches
 [BepInDependency("com.SPT.debugging", BepInDependency.DependencyFlags.HardDependency)] // This is used so that we guarantee to load after spt-debugging, that way we can disable its patches
+[BepInIncompatibility("com.grovecoopfixes.common")]
+[BepInIncompatibility("com.grovecoopfixes.client")]
 public sealed class FikaPlugin : BaseUnityPlugin
 {
     public const string FikaVersion = "2.4.7";
