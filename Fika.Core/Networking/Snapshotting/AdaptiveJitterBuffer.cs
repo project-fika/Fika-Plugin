@@ -105,7 +105,12 @@ public struct AdaptiveJitterBuffer
         // if variance is decreasing (recovery), use a low alpha (0.01) to shrink the buffer slowly
         var alpha = variance > _currentJitter ? 0.2d : 0.01d;
 
-        _currentJitter += alpha * (variance - _currentJitter);
+        var nextJitter = _currentJitter + (alpha * (variance - _currentJitter));
+
+        // clamp jitter to the usable headroom so a huge spike doesn't wind up past MaxDelay
+        // and leave the buffer stuck at max latency for seconds during recovery
+        var maxJitter = MaxDelay - BaseDelay;
+        _currentJitter = nextJitter > maxJitter ? maxJitter : nextJitter;
     }
 
     /// <summary>
