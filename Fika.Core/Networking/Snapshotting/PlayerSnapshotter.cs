@@ -176,13 +176,6 @@ public sealed class PlayerSnapshotter<T> where T : struct, ISnapshot
         // consume the dynamic delay from the AdaptiveJitterBuffer
         var renderTime = localTime + _timeSync.SmoothOffset - _adaptiveJitterBuffer.CurrentDelay;
 
-        // guard against non-finite localTime before updating monotonic state
-        if (double.IsNaN(renderTime) || double.IsInfinity(renderTime))
-        {
-            _hasLastRenderTime = false;
-            return EBufferState.Stale;
-        }
-
         // clamp renderTime monotonically so jitter spikes (which lower SmoothOffset and raise CurrentDelay)
         // briefly hold playback instead of snapping entities backwards
         if (_hasLastRenderTime && renderTime < _lastRenderTime)
