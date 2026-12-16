@@ -25,7 +25,7 @@ public readonly struct PlayerStateSnapshot : ISnapshot
     public readonly double RemoteTime { get; }
     /// <summary>8 bytes, offset 8</summary>
     public readonly double LocalTime { get; }
-    /// <summary>39 bytes, offset 16</summary>
+    /// <summary>40 bytes, offset 16</summary>
     public readonly PlayerStateData Data;
 }
 
