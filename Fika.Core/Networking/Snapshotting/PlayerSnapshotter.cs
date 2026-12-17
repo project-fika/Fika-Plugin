@@ -79,6 +79,7 @@ public sealed class PlayerSnapshotter<T> where T : struct, ISnapshot
         _capacity = capacity;
         _mask = capacity - 1;
         _buffer = new T[capacity];
+        _remoteTimes = new double[capacity];
         _timeSync = new TimeSyncEMA();
         _adaptiveJitterBuffer = new AdaptiveJitterBuffer(baseDelay, maxDelay);
         _maxExtrapolationTime = maxExtrapolationTime;
