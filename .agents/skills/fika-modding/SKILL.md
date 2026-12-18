@@ -1,6 +1,6 @@
 ---
 name: fika-modding
-description: Reference guide for building Fika-compatible SPT/EFT mods against Fika.Core.dll (4.0+). Use when implementing Fika networking, custom packets (INetSerializable / INetReusable), FikaEventDispatcher hooks, inventory replication, ThrottledMono, or PlayerSnapshotter<T> interpolation.
+description: Reference guide for building Fika-compatible SPT/EFT mods against Fika.Core.dll (4.0+). Use when implementing Fika networking, custom packets (INetSerializable / INetReusable), FikaEventDispatcher hooks, inventory replication, custom inventory operations (EFTSerializationExtensions.RegisterPolymorphicType), ThrottledMono, or PlayerSnapshotter<T> interpolation.
 ---
 
 # Fika Networking & Modding Reference for AI Agents
@@ -369,7 +369,112 @@ Fika enforces **server-authoritative inventory replication**:
 
 - **ALWAYS** construct the proper EFT inventory operation (e.g., via `InteractionsHandlerClass` / operation constructors implementing `IExecute`, `IRollback`, `IRaiseEvents`) and run it through `player.InventoryController.vmethod_1(...)`.
 - **NEVER** call the result's `Execute()` directly or mutate `Grid`, `Slot`, `StackObjectsCount`, or item states directly to skip the controller.
-- **NEVER** invent custom "sync my inventory mutation" packets as a substitute for going through `InventoryController.vmethod_1` when a standard EFT operation exists—Fika already replicates every operation that goes through `vmethod_1`.
+- **NEVER** invent custom "sync my inventory mutation" packets as a substitute for going through `InventoryController.vmethod_1` when a standard or custom EFT operation can be used—Fika already replicates every operation that goes through `vmethod_1`.
+
+### Custom Inventory Operations (`EFTSerializationExtensions.RegisterPolymorphicType`)
+
+When your mod introduces a **brand-new inventory action** (like merging meds/food in [MergeConsumables](https://github.com/Lacyway/MergeConsumables)), do **not** bypass `InventoryController` with custom packets. Instead, follow the **MergeConsumables** two-part architecture:
+
+1. **Base mod (SP + Fika compatible, no `Fika.Core` dependency required):**
+   - Implement an `IOperationResult` (e.g., `ISyncOperationResult` / `IExecute` / `IRollback` / `IRaiseEvents`) supporting `simulate: true` (validate & roll back without side effects).
+   - Implement an `AbstractAsyncOperation<TResult>` whose `ToDescriptor()` returns a custom `InventoryOperationDescriptor` subclass (populating `Operation = this`, `OwnerId = OwnerId`, `OperationId = Id`, plus your custom fields).
+   - Implement the `InventoryOperationDescriptor` subclass with `ToInventoryOperation(IPlayer player)` that resolves items via `player.FindItemById(...)`, simulates the action (`simulate: true`), and returns a new instance of your operation with `OperationId`.
+   - Patch `ItemController.ConvertOperationResultToOperation` to map your `IOperationResult` to your `AbstractOperation` using `__instance.GetAndIncrementNextOperationId()`.
+2. **Thin Fika compatibility plugin (hard-depends on `com.fika.core` + your base mod):**
+   - You do **not** need any custom `INetSerializable` packets or `FikaEventDispatcher` hooks!
+   - Register each custom `InventoryOperationDescriptor` once during `Awake()` via `EFTSerializationExtensions.RegisterPolymorphicType<T>(serializer, deserializer)`.
+   - Fika's built-in `InventoryPacket` pipeline will automatically serialize your descriptor, execute it authoritatively on `FikaServer`, broadcast it to all clients, and handle callbacks/rollbacks.
+
+```csharp
+// In your base mod: custom InventoryOperationDescriptor
+public sealed class MergeFoodDescriptor : InventoryOperationDescriptor
+{
+    public string SourceItem;
+    public string TargetItem;
+    public float Count;
+
+    public override OperationCreationResult<AbstractOperation> ToInventoryOperation(IPlayer player)
+    {
+        var sourceResult = player.FindItemById(SourceItem);
+        if (sourceResult.Failed) return sourceResult.Error;
+        if (sourceResult.Value is not FoodDrink sourceFood) return new WrongTypeError(sourceResult.Value);
+
+        var targetResult = player.FindItemById(TargetItem);
+        if (targetResult.Failed) return targetResult.Error;
+        if (targetResult.Value is not FoodDrink targetFood) return new WrongTypeError(targetResult.Value);
+
+        // Always pass simulate: true when reconstructing from a descriptor
+        var result = ItemManipulatorExtensions.MergeFood(sourceFood, targetFood, Count, player.InventoryController, simulate: true);
+        if (result.Failed) return result.Error;
+
+        return new MergeFoodOperation(OperationId, player.InventoryController, result.Value);
+    }
+}
+```
+
+```csharp
+// In your base mod: map custom IOperationResult -> AbstractOperation
+public sealed class ConvertOperationResultToOperation_Patch : ModulePatch
+{
+    protected override MethodBase GetTargetMethod() =>
+        typeof(ItemController).GetMethod(nameof(ItemController.ConvertOperationResultToOperation));
+
+    [PatchPrefix]
+    public static bool Prefix(ItemController __instance, IOperationResult operationResult, ref AbstractOperation __result)
+    {
+        if (operationResult is MergeFoodResult mergeFoodResult)
+        {
+            __result = new MergeFoodOperation(__instance.GetAndIncrementNextOperationId(), __instance, mergeFoodResult);
+            return false;
+        }
+        return true;
+    }
+}
+```
+
+```csharp
+// In your thin Fika compatibility plugin (hard-depends on "com.fika.core" and base mod):
+using BepInEx;
+using Fika.Core.Networking;
+using Fika.Core.Networking.LiteNetLib.Utils;
+
+[BepInDependency("com.fika.core", BepInDependency.DependencyFlags.HardDependency)]
+[BepInDependency("com.author.basemod", BepInDependency.DependencyFlags.HardDependency)]
+[BepInPlugin("com.author.basemod.fika", "BaseModFika", "1.0.0")]
+internal sealed class BaseModFikaPlugin : BaseUnityPlugin
+{
+    private void Awake()
+    {
+        EFTSerializationExtensions.RegisterPolymorphicType<MergeFoodDescriptor>(
+            PutMergeFoodDescriptor,
+            ReadMergeFoodDescriptor);
+    }
+
+    private static void PutMergeFoodDescriptor(NetDataWriter writer, MergeFoodDescriptor descriptor)
+    {
+        // Always serialize base InventoryOperationDescriptor fields first
+        writer.Put(descriptor.OperationId);
+        writer.PutMongoID(descriptor.OwnerId);
+        writer.Put(descriptor.SourceItem);
+        writer.Put(descriptor.TargetItem);
+        writer.Put(descriptor.Count);
+    }
+
+    private static MergeFoodDescriptor ReadMergeFoodDescriptor(NetDataReader reader) => new()
+    {
+        OperationId = reader.GetUShort(),
+        OwnerId = reader.GetMongoID(),
+        SourceItem = reader.GetString(),
+        TargetItem = reader.GetString(),
+        Count = reader.GetFloat()
+    };
+}
+```
+
+> **Polymorphic Registration Caveats**:
+> - `RegisterPolymorphicType<T>` appends `typeof(T)` to `BinarySerializationMirrorExtensions._types` and assigns the next sequential `byte` ID (256 types max).
+> - Because IDs are positional, **server and all clients must register the same types in the exact same order** (register deterministically in `Awake()`).
+> - Always serialize `OperationId` (`ushort`) and `OwnerId` (`MongoID`) from `InventoryOperationDescriptor` alongside your custom fields.
 
 ---
 
