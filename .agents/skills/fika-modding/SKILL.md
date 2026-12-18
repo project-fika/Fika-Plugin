@@ -1,11 +1,13 @@
 ---
 name: fika-modding
-description: Reference guide for building Fika-compatible SPT/EFT mods against Fika.Core.dll (4.0+). Use when implementing Fika networking, custom packets (INetSerializable / INetReusable), FikaEventDispatcher hooks, inventory replication, custom inventory operations (EFTSerializationExtensions.RegisterPolymorphicType), ThrottledMono, or PlayerSnapshotter<T> interpolation.
+description: Reference guide for building Fika-compatible SPT/EFT mods against Fika.Core.dll for SPT 5.0 (IL2CPP). Use when implementing Fika networking, custom packets (INetSerializable / INetReusable), FikaEventDispatcher hooks, inventory replication, custom inventory operations (EFTSerializationExtensions.RegisterPolymorphicType), ThrottledMono, or PlayerSnapshotter<T> interpolation.
 ---
 
 # Fika Networking & Modding Reference for AI Agents
 
-This document explains how Fika's in-raid UDP networking and modding API work in `Fika.Core.dll` (Fika 4.0+). It is written specifically for AI agents building **external Fika-compatible mods** against `Fika.Core.dll`.
+This document explains how Fika's in-raid UDP networking and modding API work in `Fika.Core.dll` for SPT 5.0. It is written specifically for AI agents building **external Fika-compatible mods** against `Fika.Core.dll`.
+
+The game runs on IL2CPP. Read [Working With IL2CPP](https://wiki.sp-tushonka.com/modding/SPT_50_Modding/Working_With_IL2CPP) for the parts that have nothing to do with Fika. Mods for SPT 4.1 need the version of this document on Fika's 4.1 branch.
 
 ---
 
@@ -15,8 +17,8 @@ Read these before writing a single line of code:
 
 1. **NEVER implement `IGenericPacket`, `IPlayerPacket`, or `IFirearmPacket` for custom mod packets.**
    Even though `SendGenericPacket`, `SendPlayerPacket`, and `SendFirearmPacket` are `public` on `IFikaNetworkManager`, their receive paths (`HandleGenericPacket`, `HandlePlayerPacket`, `HandleFirearmPacket`) are closed `switch` statements over Fika's internal enums (`EGenericPacketType`, `EPlayerPacketType`, `EFirearmPacketType`). External mods cannot register handlers for them. Always use `INetSerializable` (or `INetReusable` for high-frequency collection packets).
-2. **NEVER bypass `InventoryController.vmethod_1` for inventory changes.**
-   `FikaServer` is authoritative over all inventory operations. Mutating items, grids, stacks, or slots directly—or executing an operation's result directly instead of passing the operation through `EFT.Player.InventoryController.vmethod_1`—bypasses authority and replication and **will cause inventory desync**.
+2. **NEVER bypass `InventoryController.Execute` for inventory changes.**
+   `FikaServer` is authoritative over all inventory operations. Mutating items, grids, stacks, or slots directly—or executing an operation's result directly instead of passing the operation through `EFT.Player.InventoryController.Execute`—bypasses authority and replication and **will cause inventory desync**.
 3. **NEVER reference upstream `LiteNetLib`.**
    Fika embeds a customized fork under `Fika.Core.Networking.LiteNetLib` and `Fika.Core.Networking.LiteNetLib.Utils`. Types like `INetSerializable`, `NetDataWriter`, `NetDataReader`, `NetPeer`, and `DeliveryMethod` come from Fika's namespaces.
 4. **ALWAYS register every custom packet on BOTH `FikaServer` and `FikaClient`.**
@@ -29,6 +31,10 @@ Read these before writing a single line of code:
    Throttle periodic updates using `ThrottledMono` (e.g., 20 Hz) and smooth continuous state on receivers using `PlayerSnapshotter<T>` + `NetworkTimeSync.NetworkTime`.
 8. **ALWAYS respect Headless hosts (`FikaBackendUtils.IsHeadless`).**
    A Headless client is always a raid host (`FikaBackendUtils.IsServer == true`), has no local human player/camera/UI, and should not run rendering, input, or local-player-only logic.
+9. **NEVER use `Singleton<IFikaNetworkManager>`.**
+   Nothing creates it on SPT 5.0. Use `FikaGlobals.NetworkManager`. It is `null` while no network manager is active.
+10. **ALWAYS give classes that derive from a game or Unity class a public `IntPtr` constructor.**
+    This includes `MonoBehaviour` and `ThrottledMono`. The game cannot create the object without it. Packets do not need one.
 
 ---
 
@@ -44,14 +50,14 @@ Fika uses a **star topology** over UDP via its embedded `LiteNetLib` stack:
 ### Accessing the Network Manager
 
 ```csharp
-using Comfort.Common;
 using Fika.Core.Main.Utils;
 using Fika.Core.Networking;
 
-// Check whether a Fika raid network manager is active
-if (Singleton<IFikaNetworkManager>.Instantiated)
+// Null while no Fika raid network manager is active
+IFikaNetworkManager netManager = FikaGlobals.NetworkManager;
+if (netManager != null)
 {
-    IFikaNetworkManager netManager = Singleton<IFikaNetworkManager>.Instance;
+    int myNetId = netManager.NetId;
 }
 
 // Role checks
@@ -61,7 +67,7 @@ bool isHeadless = FikaBackendUtils.IsHeadless;     // true only on Headless host
 bool isSoloHost = FikaBackendUtils.IsSinglePlayer; // host with 0 connected peers
 ```
 
-When you need class-specific methods not on `IFikaNetworkManager` (such as `FikaServer.SendNetReusableToPeer` or `FikaClient.SendReusable` / `FikaServer.SendReusableToAll`), access the concrete singleton:
+When you need class-specific methods not on `IFikaNetworkManager` (such as `FikaServer.SendNetReusableToPeer` or `FikaClient.SendReusable` / `FikaServer.SendReusableToAll`), access the concrete singleton (`using Comfort.Common;`):
 
 - `Singleton<FikaServer>.Instance` (only when `FikaBackendUtils.IsServer`)
 - `Singleton<FikaClient>.Instance` (only when `FikaBackendUtils.IsClient`)
@@ -175,10 +181,10 @@ var packet = new CustomActionPacket
 };
 
 // Broadcast from client to server + all other clients, or from server to all clients
-Singleton<IFikaNetworkManager>.Instance.SendData(ref packet, DeliveryMethod.ReliableOrdered, broadcast: true);
+FikaGlobals.NetworkManager.SendData(ref packet, DeliveryMethod.ReliableOrdered, broadcast: true);
 
 // Server replying to a specific peer
-Singleton<IFikaNetworkManager>.Instance.SendDataToPeer(ref packet, DeliveryMethod.ReliableOrdered, senderPeer);
+FikaGlobals.NetworkManager.SendDataToPeer(ref packet, DeliveryMethod.ReliableOrdered, senderPeer);
 ```
 
 ### Option 2: `INetReusable` (Recommended for High-Frequency Packets with Collections)
@@ -256,7 +262,7 @@ else
 // Send from either server or client via IFikaNetworkManager (automatically calls Clear())
 if (_batchPacket.HasData)
 {
-    Singleton<IFikaNetworkManager>.Instance.SendNetReusable(
+    FikaGlobals.NetworkManager.SendNetReusable(
         ref _batchPacket,
         DeliveryMethod.ReliableOrdered,
         broadcast: true);
@@ -341,7 +347,7 @@ Use Fika's existing extension methods instead of reinventing serialization:
   - `PutItemDescriptor` / `GetItemDescriptor` (LZ4-compressed).
   - `PutProfile` / `GetProfile` (LZ4-compressed).
   - `PutByteArray` / `GetByteArray` and `CompressAndPutByteArray` / `DecompressAndGetByteArray` (LZ4).
-  - `PutTimeSpan` / `GetTimeSpan`, `PutGameDateTime` / `GetGameDateTime`.
+  - `PutTimeSpan` / `GetTimeSpan`, `PutGameDateTime` / `GetGameDateTime`. `PutTimeSpan` takes a .NET `TimeSpan`. Convert one from the game with `ToManaged()` (`using SPTushonka.Reflection.Il2Cpp;`).
 - **`EFTSerializationExtensions`** also provides direct `NetDataWriter`/`NetDataReader` extensions for EFT descriptors.
 - **Do NOT use `WriterPoolManager`** (Mirror's `NetworkWriter`)—it is `[Obsolete("Use EFTSerializationExtensions instead", true)]`.
 
@@ -358,7 +364,7 @@ Use Fika's existing extension methods instead of reinventing serialization:
 Fika enforces **server-authoritative inventory replication**:
 
 1. Every player has an `EFT.Player.InventoryController`.
-2. When an operation is executed through `InventoryController.vmethod_1`:
+2. When an operation is executed through `InventoryController.Execute`:
    - On a **client**, Fika intercepts the operation, serializes its EFT descriptor into an `InventoryPacket` (with `NetId` and `CallbackId`), and sends it to `FikaServer`.
    - On the **server** (`FikaServer.Callbacks.cs` → `OnInventoryPacketReceived`), Fika reconstructs the operation via `IOperationHandler.CreateOperationFromDescriptor(packet.Descriptor)`.
    - If valid, the server sends `OperationCallbackPacket(Started)` to the sender, broadcasts the `InventoryPacket` to all other clients, executes the operation on the server, and sends `OperationCallbackPacket(Succeeded)` back to the sender.
@@ -367,47 +373,123 @@ Fika enforces **server-authoritative inventory replication**:
 
 ### Rules for Modders Touching Inventory
 
-- **ALWAYS** construct the proper EFT inventory operation (e.g., via `InteractionsHandlerClass` / operation constructors implementing `IExecute`, `IRollback`, `IRaiseEvents`) and run it through `player.InventoryController.vmethod_1(...)`.
+- **ALWAYS** build the change with `EFT.InventoryLogic.ItemManipulator` (`Move`, `Remove`, `Merge`, `QuickFindAppropriatePlace`) and `simulate: true`, then pass the result to `player.InventoryController.TryRunNetworkTransaction(...)`. It turns the result into an operation and runs it through `InventoryController.Execute`.
 - **NEVER** call the result's `Execute()` directly or mutate `Grid`, `Slot`, `StackObjectsCount`, or item states directly to skip the controller.
-- **NEVER** invent custom "sync my inventory mutation" packets as a substitute for going through `InventoryController.vmethod_1` when a standard or custom EFT operation can be used—Fika already replicates every operation that goes through `vmethod_1`.
+- **NEVER** invent custom "sync my inventory mutation" packets as a substitute for going through `InventoryController.Execute` when a standard or custom EFT operation can be used—Fika already replicates every operation that goes through `Execute`.
 
 ### Custom Inventory Operations (`EFTSerializationExtensions.RegisterPolymorphicType`)
 
-When your mod introduces a **brand-new inventory action** (like merging meds/food in [MergeConsumables](https://github.com/Lacyway/MergeConsumables)), do **not** bypass `InventoryController` with custom packets. Instead, follow the **MergeConsumables** two-part architecture:
+When your mod introduces a **brand-new inventory action** (like merging meds/food in [MergeConsumables](https://github.com/Lacyway/MergeConsumables)), do **not** bypass `InventoryController` with custom packets. Instead, follow the two-part architecture of **MergeConsumables**. Its source is written for SPT 4.1, the examples below are the SPT 5.0 version.
 
 1. **Base mod (SP + Fika compatible, no `Fika.Core` dependency required):**
-   - Implement an `IOperationResult` (e.g., `ISyncOperationResult` / `IExecute` / `IRollback` / `IRaiseEvents`) supporting `simulate: true` (validate & roll back without side effects).
+   - Implement an `ISyncOperationResult` with `CanExecute`, `Execute`, `RollBack` and `RaiseEvents`. The method that builds it takes `simulate: true` (validate & roll back without side effects).
    - Implement an `AbstractAsyncOperation<TResult>` whose `ToDescriptor()` returns a custom `InventoryOperationDescriptor` subclass (populating `Operation = this`, `OwnerId = OwnerId`, `OperationId = Id`, plus your custom fields).
    - Implement the `InventoryOperationDescriptor` subclass with `ToInventoryOperation(IPlayer player)` that resolves items via `player.FindItemById(...)`, simulates the action (`simulate: true`), and returns a new instance of your operation with `OperationId`.
-   - Patch `ItemController.ConvertOperationResultToOperation` to map your `IOperationResult` to your `AbstractOperation` using `__instance.GetAndIncrementNextOperationId()`.
+   - Patch `ItemController.ConvertOperationResultToOperation` to map your result to your operation using `__instance.GetAndIncrementNextOperationId()` and call `Enable()` on the patch in `Load()`.
+   - Put `[GameClass]` (`using SPTushonka.GameClasses;`) on these classes, make them `partial` and declare the constructors you call as `partial`. The analyzers write the rest. Fields only your mod reads can stay ordinary C# fields.
 2. **Thin Fika compatibility plugin (hard-depends on `com.fika.core` + your base mod):**
    - You do **not** need any custom `INetSerializable` packets or `FikaEventDispatcher` hooks!
-   - Register each custom `InventoryOperationDescriptor` once during `Awake()` via `EFTSerializationExtensions.RegisterPolymorphicType<T>(serializer, deserializer)`.
+   - Register each custom `InventoryOperationDescriptor` once during `Load()` via `EFTSerializationExtensions.RegisterPolymorphicType<T>(serializer, deserializer)`.
    - Fika's built-in `InventoryPacket` pipeline will automatically serialize your descriptor, execute it authoritatively on `FikaServer`, broadcast it to all clients, and handle callbacks/rollbacks.
 
 ```csharp
+// In your base mod: the simulated or executed change
+[GameClass]
+public sealed partial class MergeFoodResult : Il2CppSystem.Object, ISyncOperationResult
+{
+    public FoodDrink Source;
+    public FoodDrink Target;
+    public float Count;
+    public ItemController Controller;
+
+    public partial MergeFoodResult();
+
+    public bool CanExecute(ItemController itemController) => Source.TemplateId == Target.TemplateId;
+
+    public OperationResult Execute()
+    {
+        // MergeFood returns null and sets the result when the merge is allowed
+        var error = MergeFoodHelper.MergeFood(Source, Target, Count, Controller, simulate: false, out var result);
+        return error != null ? new OperationResult(error) : new OperationResult(result);
+    }
+
+    public void RollBack() => MergeFoodHelper.MergeFood(Target, Source, Count, Controller, simulate: false, out _);
+
+    public void RaiseEvents(IItemOwner controller, CommandStatus status)
+    {
+        Source.RaiseRefreshEvent(false, true);
+        Target.RaiseRefreshEvent(false, true);
+    }
+}
+```
+
+```csharp
+// In your base mod: the operation the inventory controller runs
+[GameClass]
+public sealed partial class MergeFoodOperation : AbstractAsyncOperation<MergeFoodResult>
+{
+    private MergeFoodResult _result;
+
+    public partial MergeFoodOperation(ushort id, ItemController controller, MergeFoodResult simulatedResult);
+
+    partial void OnCreated(ushort id, ItemController controller, MergeFoodResult simulatedResult)
+    {
+        _result = simulatedResult;
+    }
+
+    // The game waits for its own task type
+    public override Il2CppSystem.Threading.Tasks.Task<IResult> ExecuteInternal() => ExecuteAsync().ToIl2Cpp();
+
+    private async Task<IResult> ExecuteAsync()
+    {
+        var source = _result.Source;
+        var target = _result.Target;
+        var targetAddress = target.Parent;
+
+        await OutProcess(source, source.Parent, targetAddress, new RemoveSuboperation(source, this)).AsManaged();
+        Execute();
+        await InProcess(target, targetAddress, new AddSuboperation(target, targetAddress, this)).AsManaged();
+        return FinishExecution();
+    }
+
+    public override InventoryOperationDescriptor ToDescriptor() => new MergeFoodDescriptor
+    {
+        Operation = this,
+        OwnerId = OwnerId,
+        OperationId = Id,
+        SourceItem = _result.Source.Id,
+        TargetItem = _result.Target.Id,
+        Count = _result.Count
+    };
+}
+```
+
+```csharp
 // In your base mod: custom InventoryOperationDescriptor
-public sealed class MergeFoodDescriptor : InventoryOperationDescriptor
+[GameClass]
+public sealed partial class MergeFoodDescriptor : InventoryOperationDescriptor
 {
     public string SourceItem;
     public string TargetItem;
     public float Count;
 
+    public partial MergeFoodDescriptor();
+
     public override OperationCreationResult<AbstractOperation> ToInventoryOperation(IPlayer player)
     {
         var sourceResult = player.FindItemById(SourceItem);
         if (sourceResult.Failed) return sourceResult.Error;
-        if (sourceResult.Value is not FoodDrink sourceFood) return new WrongTypeError(sourceResult.Value);
+        if (sourceResult.Value is not FoodDrink sourceFood) return new StringError("The source item is not food");
 
         var targetResult = player.FindItemById(TargetItem);
         if (targetResult.Failed) return targetResult.Error;
-        if (targetResult.Value is not FoodDrink targetFood) return new WrongTypeError(targetResult.Value);
+        if (targetResult.Value is not FoodDrink targetFood) return new StringError("The target item is not food");
 
         // Always pass simulate: true when reconstructing from a descriptor
-        var result = ItemManipulatorExtensions.MergeFood(sourceFood, targetFood, Count, player.InventoryController, simulate: true);
-        if (result.Failed) return result.Error;
+        var error = MergeFoodHelper.MergeFood(sourceFood, targetFood, Count, player.InventoryController, simulate: true, out var result);
+        if (error != null) return error;
 
-        return new MergeFoodOperation(OperationId, player.InventoryController, result.Value);
+        return new MergeFoodOperation(OperationId, player.InventoryController, result);
     }
 }
 ```
@@ -435,15 +517,16 @@ public sealed class ConvertOperationResultToOperation_Patch : ModulePatch
 ```csharp
 // In your thin Fika compatibility plugin (hard-depends on "com.fika.core" and base mod):
 using BepInEx;
+using BepInEx.Unity.IL2CPP;
 using Fika.Core.Networking;
 using Fika.Core.Networking.LiteNetLib.Utils;
 
 [BepInDependency("com.fika.core", BepInDependency.DependencyFlags.HardDependency)]
 [BepInDependency("com.author.basemod", BepInDependency.DependencyFlags.HardDependency)]
 [BepInPlugin("com.author.basemod.fika", "BaseModFika", "1.0.0")]
-internal sealed class BaseModFikaPlugin : BaseUnityPlugin
+internal sealed class BaseModFikaPlugin : BasePlugin
 {
-    private void Awake()
+    public override void Load()
     {
         EFTSerializationExtensions.RegisterPolymorphicType<MergeFoodDescriptor>(
             PutMergeFoodDescriptor,
@@ -471,10 +554,13 @@ internal sealed class BaseModFikaPlugin : BaseUnityPlugin
 }
 ```
 
-> **Polymorphic Registration Caveats**:
-> - `RegisterPolymorphicType<T>` appends `typeof(T)` to `BinarySerializationMirrorExtensions._types` and assigns the next sequential `byte` ID (256 types max).
-> - Because IDs are positional, **server and all clients must register the same types in the exact same order** (register deterministically in `Awake()`).
+> **Custom Operation Caveats**:
+> - `RegisterPolymorphicType<T>` adds `typeof(T)` to the end of Fika's type list and assigns the next sequential `byte` ID (256 types max).
+> - Because IDs are positional, **server and all clients must register the same types in the exact same order** (register deterministically in `Load()`).
 > - Always serialize `OperationId` (`ushort`) and `OwnerId` (`MongoID`) from `InventoryOperationDescriptor` alongside your custom fields.
+> - `RemoveSuboperation` belongs to the item that leaves its place and `AddSuboperation` to the one that receives. SPT 4.1 uses these two names the other way round.
+> - `Comfort.Common` has its own `AbstractOperation`. Add `using AbstractOperation = EFT.InventoryLogic.Operations.AbstractOperation;` when a file uses both namespaces.
+> - `ToIl2Cpp()` and `AsManaged()` come from `using SPTushonka.Reflection.Il2Cpp;`.
 
 ---
 
@@ -489,10 +575,15 @@ Every UDP datagram adds ~29–72 bytes of header overhead (20–60B IP + 8B UDP 
 Inherit `Fika.Core.Main.Custom.ThrottledMono` to send periodic updates at a fixed tick rate (e.g., `20f` = 20 ticks/sec):
 
 ```csharp
+using System;
 using Fika.Core.Main.Custom;
 
 public sealed class MySyncSender : ThrottledMono
 {
+    public MySyncSender(IntPtr pointer) : base(pointer)
+    {
+    }
+
     public override float UpdateRate => 20f; // 20 Hz
 
     protected override void Awake()
@@ -523,6 +614,7 @@ Key properties of `PlayerSnapshotter<T>`:
 - Velocity-based extrapolation up to `maxExtrapolationTime` (default `0.1s`), then `EBufferState.Stale`.
 
 ```csharp
+using System;
 using Fika.Core.Networking.Snapshotting;
 using UnityEngine;
 
@@ -548,6 +640,10 @@ public struct EntitySnapshot : ISnapshot
 public sealed class EntityInterpolator : MonoBehaviour
 {
     private readonly PlayerSnapshotter<EntitySnapshot> _snapshotter = new();
+
+    public EntityInterpolator(IntPtr pointer) : base(pointer)
+    {
+    }
 
     // Call when packet arrives (packet carries sender's NetworkTimeSync.NetworkTime as remoteTime)
     public void OnSnapshotPacket(Vector3 pos, Vector3 vel, Quaternion rot, double remoteTime)
@@ -591,7 +687,7 @@ public sealed class EntityInterpolator : MonoBehaviour
 
 ### `CoopHandler` (`Fika.Core.Main.Components.CoopHandler`)
 
-Access via `Singleton<IFikaNetworkManager>.Instance.CoopHandler` or `CoopHandler.TryGetCoopHandler(out var coopHandler)`:
+Access via `FikaGlobals.NetworkManager.CoopHandler` or `CoopHandler.TryGetCoopHandler(out var coopHandler)`:
 
 - `Players` (`Dictionary<int, FikaPlayer>`): All synced players (human + AI) keyed by `FikaPlayer.NetId`.
 - `HumanPlayers` (`List<FikaPlayer>`): All human players in the raid.
@@ -616,7 +712,7 @@ Access via `Singleton<IFikaNetworkManager>.Instance.CoopHandler` or `CoopHandler
 
 ```csharp
 using BepInEx;
-using Comfort.Common;
+using BepInEx.Unity.IL2CPP;
 using Fika.Core.Main.Components;
 using Fika.Core.Main.Utils;
 using Fika.Core.Modding;
@@ -648,16 +744,17 @@ public struct PingEffectPacket : INetSerializable
 
 [BepInPlugin("com.author.myfikamod", "MyFikaMod", "1.0.0")]
 [BepInDependency("com.fika.core")]
-public sealed class MyFikaModPlugin : BaseUnityPlugin
+public sealed class MyFikaModPlugin : BasePlugin
 {
-    private void Awake()
+    public override void Load()
     {
         FikaEventDispatcher.SubscribeEvent<FikaNetworkManagerCreatedEvent>(OnNetManagerCreated);
     }
 
-    private void OnDestroy()
+    public override bool Unload()
     {
         FikaEventDispatcher.UnsubscribeEvent<FikaNetworkManagerCreatedEvent>(OnNetManagerCreated);
+        return true;
     }
 
     private void OnNetManagerCreated(FikaNetworkManagerCreatedEvent e)
@@ -674,12 +771,12 @@ public sealed class MyFikaModPlugin : BaseUnityPlugin
 
     public static void SendPingEffect(Vector3 position)
     {
-        if (!Singleton<IFikaNetworkManager>.Instantiated)
+        var netManager = FikaGlobals.NetworkManager;
+        if (netManager == null)
         {
             return;
         }
 
-        var netManager = Singleton<IFikaNetworkManager>.Instance;
         var packet = new PingEffectPacket
         {
             SenderNetId = netManager.NetId,
