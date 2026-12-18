@@ -24,6 +24,7 @@ using static Fika.Core.Networking.IFikaNetworkManager;
 using EFT.Communications;
 using UnityEngine;
 using Il2CppInterop.Runtime;
+using Il2CppInterop.Runtime.InteropTypes;
 using Fika.Core.Networking;
 using Fika.Core.Main.Utils;
 
@@ -679,6 +680,36 @@ public static class FikaGlobals
     public static Il2CppSystem.Action Il2CppActionFor(Il2CppSystem.Object target, string methodName)
     {
         return Il2CppSystem.Delegate.CreateDelegate(Il2CppType.Of<Il2CppSystem.Action>(), target, methodName).Cast<Il2CppSystem.Action>();
+    }
+
+    /// <summary>
+    ///     Remove the handlers an object subscribed in game code, which a managed -= cannot do
+    /// </summary>
+    /// <param name="handlers">The event field to remove from</param>
+    /// <param name="target">The object that subscribed the handlers</param>
+    /// <param name="detached">The removed handlers, or null when there were none</param>
+    /// <returns>The remaining handlers, or null when none are left</returns>
+    public static T DetachHandlers<T>(T handlers, Il2CppObjectBase target, out Il2CppSystem.Delegate detached) where T : Il2CppSystem.Delegate
+    {
+        detached = null;
+        if (handlers == null)
+        {
+            return null;
+        }
+
+        Il2CppSystem.Delegate remaining = handlers;
+        var invocationList = handlers.GetInvocationList();
+        for (var i = 0; i < invocationList.Length; i++)
+        {
+            var handler = invocationList[i];
+            if (handler.m_target != null && handler.m_target.Pointer == target.Pointer)
+            {
+                remaining = Il2CppSystem.Delegate.Remove(remaining, handler);
+                detached = Il2CppSystem.Delegate.Combine(detached, handler);
+            }
+        }
+
+        return remaining?.Cast<T>();
     }
 
     /// <summary>

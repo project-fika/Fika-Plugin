@@ -64,6 +64,23 @@ public class FikaClientFirearmController : Player.FirearmController
         base.Destroy();
     }
 
+    // A rejected hands change calls Destroy before the game subscribes these handlers. They would keep running on the
+    // destroyed weapon and throw when the player loots or interacts
+    public new void OnDestroy()
+    {
+        if (FikaGlobals.IsQuitting)
+        {
+            return;
+        }
+
+        base.OnDestroy();
+
+        var movementContext = _player.MovementContext;
+        movementContext.OnStateChangedField = FikaGlobals.DetachHandlers(movementContext.OnStateChangedField, this, out _);
+        var physical = _player.Physical;
+        physical.OnSprintStateChangedEventField = FikaGlobals.DetachHandlers(physical.OnSprintStateChangedEventField, this, out _);
+    }
+
     public override void SetWeaponOverlapValue(float overlap)
     {
         base.SetWeaponOverlapValue(overlap);

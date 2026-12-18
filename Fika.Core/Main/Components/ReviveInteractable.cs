@@ -11,7 +11,6 @@ using Fika.Core.Networking.Packets.Player.Common;
 using Fika.Core.Networking.Packets.Player.Common.SubPackets;
 using static EFT.Player;
 using Il2CppInterop.Runtime.Injection;
-using Il2CppInterop.Runtime.InteropTypes;
 
 namespace Fika.Core.Main.Components;
 
@@ -79,9 +78,9 @@ internal sealed class ReviveInteractable : InteractableObject
         var weaponAnimation = _observedPlayer.ProceduralWeaponAnimation;
         movementContext.ReleaseDoorIfInteractingWithOne();
         // EFT subscribed these handlers in native code, and a -= here would build a new delegate that removes nothing
-        movementContext.OnStateChangedField = DetachHandlers(movementContext.OnStateChangedField, _observedPlayer, out _stateChangedHandlers);
-        movementContext.PhysicalConditionChangedField = DetachHandlers(movementContext.PhysicalConditionChangedField, weaponAnimation, out _physicalConditionHandlers);
-        weaponAnimation.OnPreCollisionField = DetachHandlers(weaponAnimation.OnPreCollisionField, _observedPlayer, out _preCollisionHandlers);
+        movementContext.OnStateChangedField = FikaGlobals.DetachHandlers(movementContext.OnStateChangedField, _observedPlayer, out _stateChangedHandlers);
+        movementContext.PhysicalConditionChangedField = FikaGlobals.DetachHandlers(movementContext.PhysicalConditionChangedField, weaponAnimation, out _physicalConditionHandlers);
+        weaponAnimation.OnPreCollisionField = FikaGlobals.DetachHandlers(weaponAnimation.OnPreCollisionField, _observedPlayer, out _preCollisionHandlers);
         _observedPlayer.EnabledAnimators = 0;
         _observedPlayer.BodyAnimatorCommon.enabled = false;
         _observedPlayer.ArmsAnimatorCommon.enabled = false;
@@ -174,29 +173,6 @@ internal sealed class ReviveInteractable : InteractableObject
         _preCollisionHandlers = null;
         _observedPlayer.enabled = true;
         _observedPlayer.RecalculateEquipmentParams();
-    }
-
-    private static T DetachHandlers<T>(T handlers, Il2CppObjectBase target, out Il2CppSystem.Delegate detached) where T : Il2CppSystem.Delegate
-    {
-        detached = null;
-        if (handlers == null)
-        {
-            return null;
-        }
-
-        Il2CppSystem.Delegate remaining = handlers;
-        var invocationList = handlers.GetInvocationList();
-        for (var i = 0; i < invocationList.Length; i++)
-        {
-            var handler = invocationList[i];
-            if (handler.m_target != null && handler.m_target.Pointer == target.Pointer)
-            {
-                remaining = Il2CppSystem.Delegate.Remove(remaining, handler);
-                detached = Il2CppSystem.Delegate.Combine(detached, handler);
-            }
-        }
-
-        return remaining?.Cast<T>();
     }
 
     private static T AttachHandlers<T>(T handlers, Il2CppSystem.Delegate attached) where T : Il2CppSystem.Delegate
