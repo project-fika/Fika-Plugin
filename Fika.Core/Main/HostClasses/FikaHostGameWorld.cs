@@ -127,6 +127,8 @@ public class FikaHostGameWorld : ClientLocalGameWorld
 
     public override void Dispose()
     {
+        // The game never removes its flare handlers, so they would keep every finished raid in memory
+        Singleton<GlobalEventDispatcher>.Instance?.OnFlareDelegateField = null;
         base.Dispose();
         Singleton<FikaHostGameWorld>.Release(this);
         FikaTriggerSync.Instance?.Dispose();
