@@ -213,6 +213,15 @@ public sealed partial class FikaServer
             CallbackId = packet.CallbackId
         };
 
+#if DEBUG
+        if (_rejectProceedOperations)
+        {
+            response.Error = "Automatic rejection";
+            SendDataToPeer(ref response, DeliveryMethod.ReliableOrdered, peer);
+            return;
+        }
+#endif
+
         if (!CoopHandler.Players.TryGetValue(packet.NetId, out var player))
         {
             response.Error = $"Could not find player with id {packet.NetId}";
@@ -1062,6 +1071,14 @@ public sealed partial class FikaServer
                     if (result.Succeeded)
                     {
                         ConsoleScreen.Log($"Received InvOperation: {result.Value.GetType().Name}, Id: {result.Value.Id}");
+                    }
+
+                    if (_rejectInventoryOperations)
+                    {
+                        _logger.LogError("OnInventoryPacketReceived::Rejected automatically");
+                        var rejectPacket = new OperationCallbackPacket(packet.NetId, packet.CallbackId, EOperationStatus.Failed, "Automatic rejection");
+                        SendGenericPacketToPeer(in rejectPacket, DeliveryMethod.ReliableOrdered, peer);
+                        return;
                     }
 #endif
 

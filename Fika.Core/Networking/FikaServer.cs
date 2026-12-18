@@ -171,6 +171,11 @@ public sealed partial class FikaServer : MonoBehaviour, INetEventListener, INatP
     internal FikaVOIPServer VOIPServer { get; set; }
     internal FikaVOIPClient VOIPClient { get; set; }
 
+#if DEBUG
+    private bool _rejectInventoryOperations;
+    private bool _rejectProceedOperations;
+#endif
+
     public async Task Init()
     {
         _netServer = new(this)
