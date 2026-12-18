@@ -7,7 +7,7 @@ When writing or reviewing **external Fika-compatible mods** against `Fika.Core.d
 ## Critical Rules (Summary)
 
 1. **NEVER** implement `IGenericPacket`, `IPlayerPacket`, or `IFirearmPacket` for custom mod packets — those are Fika-internal closed-enum dispatch paths. Use `INetSerializable` (or `INetReusable` for frequent collection packets).
-2. **NEVER** bypass `EFT.Player.InventoryController.vmethod_1` — `FikaServer` is authoritative over inventory operations; direct mutation causes desync.
+2. **NEVER** bypass `EFT.Player.InventoryController.vmethod_1` — `FikaServer` is authoritative over inventory operations; direct mutation causes desync. For custom inventory actions, implement an EFT `InventoryOperationDescriptor` + `AbstractOperation` and register the descriptor with `EFTSerializationExtensions.RegisterPolymorphicType` (see the `MergeConsumables` pattern in `SKILL.md`).
 3. **NEVER** reference upstream `LiteNetLib` — use Fika's embedded `Fika.Core.Networking.LiteNetLib` and `Fika.Core.Networking.LiteNetLib.Utils`.
 4. **ALWAYS** register every custom packet on both `FikaServer` and `FikaClient` inside `FikaNetworkManagerCreatedEvent`.
 5. **NEVER** re-broadcast from the server callback when a client sent with `broadcast: true` (the server already auto-forwards `broadcast: true` packets to all other clients).
