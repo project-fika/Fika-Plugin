@@ -245,7 +245,7 @@ public class LiteNetPeer : IPEndPoint
         _cachedSocketAddr;
 
     public override int GetHashCode() =>
-        //uses SocketAddress hash in NET8 and IPEndPoint hash for NativeSockets and previous NET versions
+        //uses SocketAddress hash in NET8 and IPEndPoint hash for the native receive thread and previous NET versions
         _cachedHashCode;
 
     //incoming connection constructor
@@ -265,7 +265,7 @@ public class LiteNetPeer : IPEndPoint
             }
         }
 #if NET8_0_OR_GREATER
-        _cachedHashCode = NetManager.UseNativeSockets ? base.GetHashCode() : _cachedSocketAddr.GetHashCode();
+        _cachedHashCode = NetManager.PeersHashedByEndPoint ? base.GetHashCode() : _cachedSocketAddr.GetHashCode();
 #else
         _cachedHashCode = base.GetHashCode();
 #endif
@@ -311,7 +311,7 @@ public class LiteNetPeer : IPEndPoint
             }
         }
 #if NET8_0_OR_GREATER
-        _cachedHashCode = NetManager.UseNativeSockets ? base.GetHashCode() : _cachedSocketAddr.GetHashCode();
+        _cachedHashCode = NetManager.PeersHashedByEndPoint ? base.GetHashCode() : _cachedSocketAddr.GetHashCode();
 #else
         _cachedHashCode = base.GetHashCode();
 #endif
