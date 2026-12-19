@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using EFT.HealthSystem;
+using EFT.InventoryLogic;
 using EFT.Quests;
 using Fika.Core.Main.Utils;
 using Il2CppInterop.Runtime;
@@ -97,6 +98,7 @@ public sealed class RelayedHit
     public int Value;
     public string ScavRole;
     public RelayedEffects EnemyEffects;
+    public string[] EnemyBuffs;
 }
 
 /// <summary>
@@ -175,12 +177,24 @@ public static class QuestRelay
         return true;
     }
 
-    public static Il2CppReferenceArray<ConditionCheck> ToIl2Cpp(List<RelayedCheck> checks)
+    /// <summary>
+    ///     Rebuild the checks of a teammate so the game can test them
+    /// </summary>
+    /// <param name="checks">Checks from the packet, which never include the gear of the teammate</param>
+    /// <param name="inventory">Inventory to test gear conditions with. Counters with a gear condition are skipped when it is <see langword="null"/></param>
+    /// <returns>Checks to hand to the game</returns>
+    public static Il2CppReferenceArray<ConditionCheck> ToIl2Cpp(List<RelayedCheck> checks, Inventory inventory)
     {
-        var result = new Il2CppReferenceArray<ConditionCheck>((long)checks.Count);
-        for (var i = 0; i < checks.Count; i++)
+        var count = checks.Count;
+        var result = new Il2CppReferenceArray<ConditionCheck>((long)(inventory != null ? count + 1 : count));
+        for (var i = 0; i < count; i++)
         {
             result[i] = Rebuild(checks[i]);
+        }
+
+        if (inventory != null)
+        {
+            result[count] = Identity<ConditionEquipment>().Test(inventory);
         }
         return result;
     }
@@ -259,7 +273,8 @@ public static class QuestRelay
             CurrentHour = hit.CurrentHour,
             Value = hit.Value,
             ScavRole = hit.ScavRole,
-            EnemyEffects = FlattenEffects(hit.EnemyHealthEffects)
+            EnemyEffects = FlattenEffects(hit.EnemyHealthEffects),
+            EnemyBuffs = ReadTextArray(hit.EnemyHealthBuffs)
         };
     }
 
@@ -277,7 +292,8 @@ public static class QuestRelay
             CurrentHour = hit.CurrentHour,
             Value = hit.Value,
             ScavRole = hit.ScavRole,
-            EnemyHealthEffects = RebuildEffects(hit.EnemyEffects)
+            EnemyHealthEffects = RebuildEffects(hit.EnemyEffects),
+            EnemyHealthBuffs = RebuildTextArray(hit.EnemyBuffs)
         };
     }
 
@@ -482,6 +498,7 @@ public static class QuestRelay
         writer.Put(hit.Value);
         writer.Put(hit.ScavRole);
         PutEffects(writer, hit.EnemyEffects);
+        PutTextArray(writer, hit.EnemyBuffs);
     }
 
     private static RelayedHit GetHit(NetDataReader reader)
@@ -498,7 +515,8 @@ public static class QuestRelay
             CurrentHour = reader.GetInt(),
             Value = reader.GetInt(),
             ScavRole = reader.GetString(),
-            EnemyEffects = GetEffects(reader)
+            EnemyEffects = GetEffects(reader),
+            EnemyBuffs = GetTextArray(reader)
         };
     }
 

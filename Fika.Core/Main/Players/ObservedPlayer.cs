@@ -23,6 +23,7 @@ using EFT.NextObservedPlayer;
 using EFT.Settings;
 using EFT.Settings.Sound;
 using EFT.Vaulting;
+using Fika.Core.Main.ClientClasses;
 using Fika.Core.Main.Components;
 using Fika.Core.Main.Factories;
 using Fika.Core.Main.GameMode;
@@ -1711,16 +1712,9 @@ public sealed class ObservedPlayer : FikaPlayer
             var sessionCounters = mainPlayer.Profile.EftStats.SessionCounters;
             HandleSharedExperience(countAsBoss, experience, sessionCounters);
 
-            if (FikaPlugin.Instance.Settings.SharedQuestProgression && FikaPlugin.Instance.Settings.EasyKillConditions.Value)
+            if (mainPlayer.QuestController is ClientSharedQuestController sharedQuestController)
             {
-#if DEBUG
-                FikaGlobals.LogInfo("Handling teammate kill from teammate: " + aggressor.Profile.Nickname);
-#endif
-
-                var distance = Vector3.Distance(aggressor.Position, Position);
-                mainPlayer.HandleTeammateKill(damageInfo, bodyPart, Side, role, ProfileId,
-                    distance, (Inventory.EquippedInSlotsTemplateIds).ToManagedList(), HealthController.BodyPartEffects, (TriggerZones).ToManagedList(), HealthController.ActiveBuffsNames(),
-                    (FikaPlayer)aggressor);
+                sharedQuestController.CountKillOfDeadTeammate((FikaPlayer)aggressor, this, damageInfo, bodyPart);
             }
         }
     }

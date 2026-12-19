@@ -1194,55 +1194,6 @@ public partial class FikaPlayer : LocalPlayer
         LastDamageInfo = lastDamageInfo;
     }
 
-    public void HandleTeammateKill(DamageInfo damage, EBodyPart bodyPart,
-        EPlayerSide playerSide, WildSpawnType role, string playerProfileId,
-        float distance, List<string> targetEquipment,
-        HealthEffects enemyEffects, List<string> zoneIds, Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStringArray enemyBuffs, FikaPlayer killer)
-    {
-#if DEBUG
-        FikaGlobals.LogWarning($"HandleTeammateKill: Weapon {(damage.Weapon != null ? damage.Weapon.Name.Localized() : "None")}");
-#endif
-
-        if (role != WildSpawnType.pmcBEAR)
-        {
-            if (role == WildSpawnType.pmcUSEC)
-            {
-                playerSide = EPlayerSide.Usec;
-            }
-        }
-        else
-        {
-            playerSide = EPlayerSide.Bear;
-        }
-
-        List<string> list = ["Any"];
-        switch (playerSide)
-        {
-            case EPlayerSide.Usec:
-                list.Add("Usec");
-                list.Add("AnyPmc");
-                list.Add("Enemy");
-                break;
-            case EPlayerSide.Bear:
-                list.Add("Bear");
-                list.Add("AnyPmc");
-                list.Add("Enemy");
-                break;
-            case EPlayerSide.Savage:
-                list.Add("Savage");
-                list.Add("Bot");
-                break;
-        }
-
-        for (var i = 0; i < list.Count; i++)
-        {
-            var value = list[i];
-            QuestController.CheckKillConditionCounter(value, playerProfileId, (targetEquipment).ToIl2CppList(), damage.Weapon,
-                            bodyPart, Location, distance, role.ToStringNoBox(), CurrentHour, enemyEffects,
-                            killer.HealthController.BodyPartEffects, (zoneIds).ToIl2CppList(), killer.HealthController.ActiveBuffsNames(), enemyBuffs);
-        }
-    }
-
     protected void HandleSharedExperience(bool countAsBoss, int experience, CountersCollection sessionCounters)
     {
         if (experience <= 0)

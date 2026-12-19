@@ -2,7 +2,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Comfort.Common;
 using EFT;
+using EFT.Ballistics;
 using EFT.HealthSystem;
 using EFT.InventoryLogic;
 using EFT.Quests;
@@ -58,12 +60,6 @@ public sealed class ClientSharedQuestController : ClientQuestController
             return;
         }
 
-        if (settings.EasyKillConditions.Value)
-        {
-            _relayedEvents.Remove(EGroupQuestCounterEvent.Kill);
-            _relayedEvents.Remove(EGroupQuestCounterEvent.Shot);
-        }
-
         var array = (FikaPlugin.EQuestSharingTypes[])Enum.GetValues(typeof(FikaPlugin.EQuestSharingTypes));
         for (var i = 0; i < array.Length; i++)
         {
@@ -73,13 +69,10 @@ public sealed class ClientSharedQuestController : ClientQuestController
                 switch (shareType)
                 {
                     case FikaPlugin.EQuestSharingTypes.Kills:
-                        if (!settings.EasyKillConditions.Value)
-                        {
-                            _acceptedTypes.Add("Elimination");
-                            _acceptedTypes.Add(shareType.ToString());
-                            _relayedEvents.Add(EGroupQuestCounterEvent.Kill);
-                            _relayedEvents.Add(EGroupQuestCounterEvent.Shot);
-                        }
+                        _acceptedTypes.Add("Elimination");
+                        _acceptedTypes.Add(shareType.ToString());
+                        _relayedEvents.Add(EGroupQuestCounterEvent.Kill);
+                        _relayedEvents.Add(EGroupQuestCounterEvent.Shot);
                         break;
                     case FikaPlugin.EQuestSharingTypes.Item:
                         _acceptedTypes.Add("FindItem");
@@ -166,6 +159,23 @@ public sealed class ClientSharedQuestController : ClientQuestController
     }
 
     public override bool IsGroupQuestCounterEventEnabledForPartyRelay(EGroupQuestCounterEvent counterEvent)
+    {
+        // Progress that came from a teammate would reach the others a second time
+        if (_relaySource != null)
+        {
+            return false;
+        }
+
+        // A target can still bleed out after this player extracted
+        if (counterEvent is EGroupQuestCounterEvent.Kill && FikaPlugin.Instance.Settings.SharedQuestProgression)
+        {
+            return true;
+        }
+
+        return AcceptsRelay(counterEvent);
+    }
+
+    private bool AcceptsRelay(EGroupQuestCounterEvent counterEvent)
     {
         return _canSendAndReceive && _relayedEvents.Contains(counterEvent);
     }
@@ -262,7 +272,9 @@ public sealed class ClientSharedQuestController : ClientQuestController
 
     internal void ReceiveQuestRelayPacket(QuestRelayPacket packet)
     {
-        if (!_canSendAndReceive || !IsGroupQuestCounterEventEnabledForPartyRelay(packet.CounterEvent))
+        var settings = FikaPlugin.Instance.Settings;
+        var easyKill = packet.CounterEvent is EGroupQuestCounterEvent.Kill && settings.SharedQuestProgression && settings.EasyKillConditions.Value;
+        if (!easyKill && !AcceptsRelay(packet.CounterEvent))
         {
             return;
         }
@@ -270,13 +282,17 @@ public sealed class ClientSharedQuestController : ClientQuestController
 #if DEBUG
         FikaGlobals.LogInfo($"ReceiveQuestRelayPacket: Applying {packet.CounterEvent} from {packet.Nickname}");
 #endif
-        var checks = QuestRelay.ToIl2Cpp(packet.Checks);
+        var checks = QuestRelay.ToIl2Cpp(packet.Checks, easyKill ? _player.Profile.Inventory : null);
         _relayNotified.Clear();
         _relaySource = packet.Nickname;
         try
         {
-            // Both paths skip counters flagged isNotGroupProgress
-            if (_partyEvents.Contains(packet.CounterEvent))
+            // Only TestConditions includes counters flagged isNotGroupProgress
+            if (easyKill)
+            {
+                ConditionalBook.TestConditions(packet.ValueToAdd, checks);
+            }
+            else if (_partyEvents.Contains(packet.CounterEvent))
             {
                 ConditionalBook.TestGroupProgressConditions(packet.ValueToAdd, checks);
             }
@@ -290,6 +306,53 @@ public sealed class ClientSharedQuestController : ClientQuestController
                         quest.ConditionCountersManager.TestFromGroupPartyMember(packet.ValueToAdd, checks);
                     }
                 }
+            }
+        }
+        finally
+        {
+            _relaySource = null;
+        }
+    }
+
+    internal void CountKillOfDeadTeammate(FikaPlayer killer, FikaPlayer victim, DamageInfo damage, EBodyPart bodyPart)
+    {
+        var settings = FikaPlugin.Instance.Settings;
+        if (!settings.SharedQuestProgression || !settings.EasyKillConditions.Value || victim.IsGroupMember())
+        {
+            return;
+        }
+
+        // The game of a dead player sends no kills. Downed and extracted players still send theirs
+        if (killer.HealthController.IsAlive || Singleton<GameWorld>.Instance.GetAlivePlayerByRaidID(killer.RaidId) != null)
+        {
+            return;
+        }
+
+        var role = victim.Profile.Info.Settings.Role;
+        var side = role switch
+        {
+            WildSpawnType.pmcBEAR => EPlayerSide.Bear,
+            WildSpawnType.pmcUSEC => EPlayerSide.Usec,
+            _ => victim.Side
+        };
+        string[] targets = side switch
+        {
+            EPlayerSide.Usec => ["Usec", "AnyPmc", "Enemy", "Any"],
+            EPlayerSide.Bear => ["Bear", "AnyPmc", "Enemy", "Any"],
+            _ => ["Savage", "Bot", "Any"]
+        };
+
+        var distance = Vector3.Distance(killer.Position, victim.Position);
+        _relayNotified.Clear();
+        _relaySource = killer.Profile.GetCorrectedNickname();
+        try
+        {
+            foreach (var target in targets)
+            {
+                CheckKillConditionCounter(target, victim.ProfileId, victim.Inventory.EquippedInSlotsTemplateIds, damage.Weapon, bodyPart,
+                    _player.Location, distance, role.ToStringNoBox(), _player.CurrentHour, victim.HealthController.BodyPartEffects,
+                    killer.HealthController.BodyPartEffects, victim.TriggerZones, killer.HealthController.ActiveBuffsNames(),
+                    victim.HealthController.ActiveBuffsNames());
             }
         }
         finally
