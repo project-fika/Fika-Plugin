@@ -301,7 +301,7 @@ public sealed class FikaBot : FikaPlayer
             {
                 if (LastAggressor is FikaPlayer aggressor)
                 {
-                    if (aggressor.gameObject.name.StartsWith("Player_") || aggressor.IsYourPlayer)
+                    if (aggressor.IsGroupMember() || aggressor.IsYourPlayer)
                     {
                         FikaGlobals.DisplayMessage(string.Format(LocaleUtils.KILLED_BOSS.Localized(),
                             [ColorizeText(EColor.GREEN, LastAggressor.Profile.Info.MainProfileNickname), ColorizeText(EColor.BROWN, name)]),
