@@ -348,12 +348,33 @@ public sealed class ObservedInventoryController : Player.PlayerInventoryControll
     OperationCreationResult IOperationHandler.CreateOperationFromDescriptor(InventoryOperationDescriptor descriptor)
     {
         UpdateOperationId(descriptor);
+        SyncIdSource(descriptor);
         if (descriptor is PurchaseTraderServiceOperationDescriptor purchaseDescriptor)
         {
             SetServiceAvailable(purchaseDescriptor.ServiceType);
         }
 
         return descriptor.ToInventoryOperation(_fikaPlayer);
+    }
+
+    private void SyncIdSource(InventoryOperationDescriptor descriptor)
+    {
+        if (descriptor is MagOperationDescriptor magDescriptor)
+        {
+            descriptor = magDescriptor.InternalOperationDescriptor;
+        }
+
+        if (descriptor is not SplitOperationDescriptor splitDescriptor)
+        {
+            return;
+        }
+
+        // Only move forward. An older id can already belong to another item here
+        MongoID cloneId = splitDescriptor.CloneId;
+        if (cloneId > IdSource)
+        {
+            IdSource = cloneId;
+        }
     }
 
     private void SetServiceAvailable(ETraderServiceType serviceType)
