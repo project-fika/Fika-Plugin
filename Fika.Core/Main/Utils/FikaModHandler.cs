@@ -97,7 +97,7 @@ public class FikaModHandler
 
         if (installationError)
         {
-            _ = Task.Run(InformInstallationError);
+            MainThread.Post(() => _ = InformInstallationError());
         }
 
         await HandleModSpecificPatches(manager);
