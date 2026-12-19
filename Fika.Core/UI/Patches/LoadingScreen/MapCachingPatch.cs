@@ -36,6 +36,7 @@ public class MapCachingPatch : ModulePatch
         }
 
         var progress = 25f + (totalProgress * 25f);
-        LoadingScreenUI.Instance.UpdateAndBroadcast(progress);
+        // The game reports part of this progress from a worker thread, where using Unity UI corrupts its layout lists
+        MainThread.Post(() => LoadingScreenUI.Instance.UpdateAndBroadcast(progress));
     }
 }
