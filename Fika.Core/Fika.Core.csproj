@@ -39,7 +39,7 @@
 	<ItemGroup>
 		<PackageReference Include="EscapeFromTushonka.GameLibs" Version="0.16.9.5-*" PrivateAssets="all" />
 		<PackageReference Include="SPTushonka.Modules" Version="4.1.*" IncludeAssets="compile" PrivateAssets="all" />
-		<PackageReference Include="System.Runtime.CompilerServices.Unsafe" Version="6.0.0" IncludeAssets="compile" PrivateAssets="all" />
+		<PackageReference Include="System.Runtime.CompilerServices.Unsafe" Version="6.1.2" IncludeAssets="compile" PrivateAssets="all" />
 	</ItemGroup>
 	
 	<Target Name="PostBuild" AfterTargets="PostBuildEvent" Condition=" '$(OS)' == 'Windows_NT' ">

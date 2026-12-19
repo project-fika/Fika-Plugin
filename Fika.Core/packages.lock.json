@@ -33,14 +33,14 @@
       "SPTushonka.Modules": {
         "type": "Direct",
         "requested": "[4.1.*, )",
-        "resolved": "4.1.6",
-        "contentHash": "vo+pSw29oqB3v4DSo/EidgCZZMhHutg/ZSTZlpC1qwoLAQKOAdCn8CKFVFeWhtb72vYwdve1mONyhXM7TcTiSQ=="
+        "resolved": "4.1.7",
+        "contentHash": "B0qHuxYwhzAUHtMhlpswxfa+q0Jxusn1y/QQ8hSWUQ0QUa/Kucij1y4cygh8nfMEmutxXCuxkOXruEl7rJ31CQ=="
       },
       "System.Runtime.CompilerServices.Unsafe": {
         "type": "Direct",
-        "requested": "[6.0.0, )",
-        "resolved": "6.0.0",
-        "contentHash": "/iUeP3tq1S0XdNNoMz5C9twLSrM/TH+qElHkXWaPvuNOt+99G75NrV0OS2EqHx5wMN7popYjpc8oTjC1y16DLg=="
+        "requested": "[6.1.2, )",
+        "resolved": "6.1.2",
+        "contentHash": "2hBr6zdbIBTDE3EhK7NSVNdX58uTK6iHW/P/Axmm9sl1xoGSLqDvMtpecn226TNwHByFokYwJmt/aQQNlO5CRw=="
       },
       "UnityEngine.Modules": {
         "type": "Direct",
