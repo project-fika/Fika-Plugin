@@ -353,6 +353,10 @@ public sealed class ObservedInventoryController : Player.PlayerInventoryControll
         {
             SetServiceAvailable(purchaseDescriptor.ServiceType);
         }
+        else if (descriptor is TransferExfiltrationPaymentOperationDescriptor paymentDescriptor)
+        {
+            SetExfiltrationPayment(paymentDescriptor);
+        }
 
         return descriptor.ToInventoryOperation(_fikaPlayer);
     }
@@ -375,6 +379,22 @@ public sealed class ObservedInventoryController : Player.PlayerInventoryControll
         {
             IdSource = cloneId;
         }
+    }
+
+    private void SetExfiltrationPayment(TransferExfiltrationPaymentOperationDescriptor descriptor)
+    {
+        if (_fikaPlayer is not ObservedPlayer observedPlayer)
+        {
+            return;
+        }
+
+        var amount = 0;
+        for (var i = 0; i < descriptor.Items.Length; i++)
+        {
+            amount += descriptor.Items[i].NumberToDestroy;
+        }
+
+        observedPlayer.ExfiltrationPayment = amount;
     }
 
     private void SetServiceAvailable(ETraderServiceType serviceType)

@@ -97,6 +97,11 @@ public sealed class ObservedPlayer : FikaPlayer
     public BetterSource VoipEftSource { get; set; }
 
     /// <summary>
+    /// Gets the amount this player sent with their latest extract payment.
+    /// </summary>
+    public int ExfiltrationPayment { get; internal set; }
+
+    /// <summary>
     /// Gets the health controller cast to <see cref="ObservedHealthController"/> for network health synchronization.
     /// </summary>
     public ObservedHealthController NetworkHealthController
