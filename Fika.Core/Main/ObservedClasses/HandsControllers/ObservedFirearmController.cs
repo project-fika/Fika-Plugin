@@ -50,7 +50,6 @@ public sealed class ObservedFirearmController : FirearmController
     private ObservedPlayer _observedPlayer;
     private bool _triggerPressed;
     private float _lastFireTime;
-    private float _overlapCounter;
     private bool _hasFired;
     private Firearms _weaponManager;
     private bool _boltActionReload;
@@ -233,6 +232,11 @@ public sealed class ObservedFirearmController : FirearmController
 
     public override void WeaponOverlapping()
     {
+        if (_disableLeftStanceByOverlap != _observedPlayer.LeftStanceDisabled)
+        {
+            SetLeftStanceDisabled(_observedPlayer.LeftStanceDisabled);
+        }
+
         if (!_observedPlayer.ShouldOverlap)
         {
             return;
@@ -240,22 +244,20 @@ public sealed class ObservedFirearmController : FirearmController
 
         SetWeaponOverlapValue(_observedPlayer.ObservedOverlap);
         ObservedOverlapView();
-        if (_overlapCounter <= 1f)
-        {
-            _overlapCounter += Time.deltaTime / 1f;
-        }
-        if (_observedPlayer.LeftStanceDisabled && _observedPlayer.MovementContext.LeftStanceEnabled && _overlapCounter > 1f)
+        _observedPlayer.ShouldOverlap = false;
+    }
+
+    private void SetLeftStanceDisabled(bool disabled)
+    {
+        _disableLeftStanceByOverlap = disabled;
+        if (disabled)
         {
             _observedPlayer.MovementContext.LeftStanceController.DisableLeftStanceAnimFromHandsAction();
-            _overlapCounter = 0f;
-        }
-        if (!_observedPlayer.MovementContext.LeftStanceController.LastAnimValue && !_observedPlayer.LeftStanceDisabled && _observedPlayer.MovementContext.LeftStanceEnabled && _overlapCounter > 1f)
-        {
-            _observedPlayer.MovementContext.LeftStanceController.SetAnimatorLeftStanceToCacheFromHandsAction();
-            _overlapCounter = 0f;
+            return;
         }
 
-        _observedPlayer.ShouldOverlap = false;
+        // Restoring the stance directly would turn it back on in the middle of a reload
+        CurrentOperation?.SetLeftStanceAnimOnStartOperation();
     }
 
     private void ObservedOverlapView()

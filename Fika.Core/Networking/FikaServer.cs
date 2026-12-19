@@ -1236,9 +1236,6 @@ public sealed partial class FikaServer : MonoBehaviour, INetEventListener, INatP
             case EFirearmPacketType.ToggleBipod:
                 new ToggleBipodPacket().Execute(player);
                 break;
-            case EFirearmPacketType.LeftStanceChange:
-                new LeftStanceChangePacket(reader).Execute(player);
-                break;
         }
     }
 

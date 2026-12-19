@@ -1320,6 +1320,7 @@ public sealed class ObservedPlayer : FikaPlayer
             currentState.Stamina = snapTo.Data.Physical;
             currentState.Blindfire = snapTo.Data.Blindfire;
             currentState.WeaponOverlap = Mathf.LerpUnclamped(snapFrom.Data.WeaponOverlap, snapTo.Data.WeaponOverlap, t);
+            currentState.LeftStance = snapTo.Data.LeftStance;
             currentState.LeftStanceDisabled = snapTo.Data.LeftStanceDisabled;
             currentState.IsGrounded = snapTo.Data.IsGrounded;
 
@@ -1351,6 +1352,7 @@ public sealed class ObservedPlayer : FikaPlayer
             currentState.Stamina = snapFrom.Data.Physical;
             currentState.Blindfire = snapFrom.Data.Blindfire;
             currentState.WeaponOverlap = snapFrom.Data.WeaponOverlap;
+            currentState.LeftStance = snapFrom.Data.LeftStance;
             currentState.LeftStanceDisabled = snapFrom.Data.LeftStanceDisabled;
             currentState.IsGrounded = snapFrom.Data.IsGrounded;
             currentState.Velocity = snapFrom.Data.Velocity;
@@ -1454,6 +1456,12 @@ public sealed class ObservedPlayer : FikaPlayer
         {
             ObservedOverlap = CurrentPlayerState.WeaponOverlap;
             ShouldOverlap = true;
+        }
+
+        // Mounting switches to the right shoulder itself. Toggling the stance while mounted breaks the mounting pose
+        if (MovementContext.LeftStanceEnabled != CurrentPlayerState.LeftStance && !MovementContext.IsInMountedState)
+        {
+            MovementContext.LeftStanceController.ToggleLeftStance();
         }
 
         LeftStanceDisabled = CurrentPlayerState.LeftStanceDisabled;

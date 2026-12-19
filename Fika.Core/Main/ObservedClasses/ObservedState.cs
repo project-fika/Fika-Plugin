@@ -25,6 +25,7 @@ internal sealed class ObservedState
     public PhysicalBase.StaminaStruct Stamina;
     public int Blindfire;
     public float WeaponOverlap;
+    public bool LeftStance;
     public bool LeftStanceDisabled;
     public bool IsGrounded;
     public bool IsMoving;

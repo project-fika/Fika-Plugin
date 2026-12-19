@@ -158,10 +158,5 @@ public enum EFirearmPacketType : byte
     /// <summary>
     /// Toggle bipod deployment.
     /// </summary>
-    ToggleBipod,
-
-    /// <summary>
-    /// Left stance changed.
-    /// </summary>
-    LeftStanceChange
+    ToggleBipod
 }

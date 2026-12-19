@@ -698,9 +698,6 @@ public sealed partial class FikaClient : MonoBehaviour, INetEventListener, IFika
             case EFirearmPacketType.ToggleBipod:
                 new ToggleBipodPacket().Execute(player);
                 break;
-            case EFirearmPacketType.LeftStanceChange:
-                new LeftStanceChangePacket(reader).Execute(player);
-                break;
         }
     }
 

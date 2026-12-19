@@ -265,6 +265,14 @@ public readonly struct PlayerStateData
         }
     }
 
+    public readonly bool LeftStance
+    {
+        get
+        {
+            return (_boolFlags & (1 << 7)) != 0;
+        }
+    }
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static byte PackFloatToByte(float value, float min, float max)
     {
@@ -323,7 +331,7 @@ public readonly struct PlayerStateData
     public static byte PackBools(params ReadOnlySpan<bool> bools)
     {
         byte flags = 0;
-        for (var i = 0; i < 7; i++)
+        for (var i = 0; i < bools.Length; i++)
         {
             if (bools[i])
             {
@@ -366,7 +374,8 @@ public readonly struct PlayerStateData
             player.MovementContext.IsGrounded,
             player.Physical.SerializationStruct.StaminaExhausted,
             player.Physical.SerializationStruct.OxygenExhausted,
-            player.Physical.SerializationStruct.HandsExhausted
+            player.Physical.SerializationStruct.HandsExhausted,
+            player.MovementContext.LeftStanceEnabled
         );
 
         var velocity = player.Velocity;

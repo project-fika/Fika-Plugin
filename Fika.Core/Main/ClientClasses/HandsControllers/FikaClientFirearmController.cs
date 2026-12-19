@@ -548,13 +548,6 @@ public class FikaClientFirearmController : Player.FirearmController
         _fikaPlayer.PacketSender.NetworkManager.SendFirearmPacket(in packet, _fikaPlayer.NetId, DeliveryMethod.ReliableOrdered, true);
     }
 
-    public override void ChangeLeftStance()
-    {
-        base.ChangeLeftStance();
-        var packet = new LeftStanceChangePacket(_fikaPlayer.MovementContext.LeftStanceEnabled);
-        _fikaPlayer.PacketSender.NetworkManager.SendFirearmPacket(in packet, _fikaPlayer.NetId, DeliveryMethod.ReliableOrdered, true);
-    }
-
     public override void SendStartOneShotFire()
     {
         var packet = new FlareShotPacket(default, default, default, true);
