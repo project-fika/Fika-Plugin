@@ -5,6 +5,7 @@ using Comfort.Common;
 using EFT;
 using EFT.CameraControl;
 using EFT.Communications;
+using EFT.InventoryLogic;
 using EFT.UI;
 using Fika.Core.Bundles;
 using Fika.Core.Main.Components;
@@ -34,6 +35,8 @@ public partial class FreeCamera : MonoBehaviour
 
     private const float _lookSensitivity = 3f;
     private const float _minFov = 10f;
+    private const string _gpnvg18Id = "5c0558060db834001b735271";
+    private const string _t7Id = "5c110624d174af029e69734c";
 
     private bool _isSpectator;
     private bool _allowSpectateBots;
@@ -601,13 +604,13 @@ public partial class FreeCamera : MonoBehaviour
         {
             if (!_nightVision.On && !_thermalVision.On)
             {
-                SetImmediate(_nightVision, true);
+                EnableNightVision();
                 _freecamUI.VisionText.SetText("N: Enable thermals");
             }
             else if (_nightVision.On && !_thermalVision.On)
             {
                 SetImmediate(_nightVision, false);
-                SetImmediate(_thermalVision, true);
+                EnableThermalVision();
                 _freecamUI.VisionText.SetText("N: Disable thermals");
             }
             else if (_thermalVision.On)
@@ -616,6 +619,26 @@ public partial class FreeCamera : MonoBehaviour
                 _freecamUI.VisionText.SetText("N: Enable nightvision");
             }
         }
+    }
+
+    private void EnableNightVision()
+    {
+        // The effect renders black until it has the settings of a goggle
+        _nightVision.ApplyTemplate(Singleton<ItemFactory>.Instance.ItemTemplates[_gpnvg18Id].TryCast<NightVisionTemplate>());
+        SetImmediate(_nightVision, true);
+
+        // Switching on also draws the goggle frame, which would cover the edges of the screen
+        var controller = _nightVision.TryCast<NightVisionController>();
+        controller?._textureMaskEffect?.TryToEnable(controller, false);
+    }
+
+    private void EnableThermalVision()
+    {
+        _thermalVision.ApplyTemplate(Singleton<ItemFactory>.Instance.ItemTemplates[_t7Id].TryCast<ThermalVisionTemplate>());
+        SetImmediate(_thermalVision, true);
+
+        var controller = _thermalVision.TryCast<ThermalVisionController>();
+        controller?._textureMaskEffect?.TryToEnable(controller, false);
     }
 
     /// <summary>
