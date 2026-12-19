@@ -288,7 +288,7 @@ public partial class FikaPlayer : LocalPlayer
         }
 
         var packet = new LighthouseAggressionPacket(NetId, aggressor.ProfileId);
-        Singleton<IFikaNetworkManager>.Instance.SendGenericPacket(in packet, DeliveryMethod.ReliableOrdered);
+        FikaGlobals.NetworkManager.SendGenericPacket(in packet, DeliveryMethod.ReliableOrdered);
     }
 
     private uint GetNextAvailableId()
