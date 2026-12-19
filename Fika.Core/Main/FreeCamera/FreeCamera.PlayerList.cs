@@ -59,6 +59,11 @@ public partial class FreeCamera
 
     private void OnPlayerDestroyed(FikaPlayer player)
     {
+        if (_isFollowing && player == _currentPlayer)
+        {
+            transform.parent = null;
+        }
+
         if (_playersTracker.Remove(player.NetId, out var listPlayer))
         {
             Destroy(listPlayer.gameObject);

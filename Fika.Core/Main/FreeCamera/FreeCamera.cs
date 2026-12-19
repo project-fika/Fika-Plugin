@@ -204,6 +204,7 @@ public partial class FreeCamera : MonoBehaviour
         {
             _isFollowing = false;
             transform.parent = null;
+            ReadLookAngles();
         }
     }
 
@@ -299,7 +300,7 @@ public partial class FreeCamera : MonoBehaviour
         {
             var listPlayer = listTransform.GetChild(i)
                 .GetComponent<ListPlayer>();
-            if (listPlayer != null && listPlayer.Player != null
+            if (listPlayer != null && listPlayer.Player != null && _playersTracker.ContainsKey(listPlayer.Player.NetId)
                 && listPlayer.Player.HealthController != null && listPlayer.Player.HealthController.IsAlive)
             {
                 _players.Add(listPlayer.Player);
@@ -815,7 +816,11 @@ public partial class FreeCamera : MonoBehaviour
         transform.position = player.Transform.position - (player.Transform.forward * 1.5f) + (player.Transform.up * 2f);
         // look at the head
         transform.LookAt(player.PlayerBones.Head.Original.position, Vector3.up);
+        ReadLookAngles();
+    }
 
+    private void ReadLookAngles()
+    {
         // extract pitch and yaw from rotation
         var euler = transform.eulerAngles;
         _pitch = NormalizeAngle(euler.x);
