@@ -922,6 +922,7 @@ public sealed class FikaConfig(ConfigFile config)
         {
             new ClientHealthController_Kill_Patch().Enable();
             new InteractionContextHelper_GetAvailableActions_Patch().Enable();
+            new DeadBodiesController_AddBody_Patch().Enable();
         }
 
         clientConfig.LogValues();

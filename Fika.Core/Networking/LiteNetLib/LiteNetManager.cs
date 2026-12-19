@@ -631,7 +631,7 @@ public partial class LiteNetManager : IEnumerable<LiteNetPeer>
         {
             if (netPeer.ConnectionState == ConnectionState.Disconnected && netPeer.TimeSinceLastPacket > DisconnectTimeout)
             {
-                RemovePeer(netPeer, false);
+                RemovePeer(netPeer, true);
             }
             else
             {

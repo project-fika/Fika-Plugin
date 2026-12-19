@@ -144,7 +144,9 @@ public class ClientQuestController(Profile profile, InventoryController inventor
             }
         }
         var finishResult = await base.FinishQuest(quest, runNetworkTransaction);
-        if (finishResult.Succeeded && hasRewards)
+        // A quest can finish while the raid is closing, after the player's sender is gone
+        var sender = _player.PacketSender;
+        if (finishResult.Succeeded && hasRewards && sender != null && sender.NetworkManager != null)
         {
             InRaidQuestPacket packet = new()
             {
@@ -153,7 +155,7 @@ public class ClientQuestController(Profile profile, InventoryController inventor
                 Items = items
             };
 
-            _player.PacketSender.NetworkManager.SendData(ref packet, DeliveryMethod.ReliableOrdered, true);
+            sender.NetworkManager.SendData(ref packet, DeliveryMethod.ReliableOrdered, true);
         }
         return finishResult;
     }

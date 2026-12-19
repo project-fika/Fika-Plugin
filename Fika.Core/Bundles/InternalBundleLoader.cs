@@ -22,36 +22,34 @@ internal class InternalBundleLoader
 
     public InternalBundleLoader()
     {
-        Task.Run(LoadBundles);
+        LoadBundles();
         Instance = this;
     }
 
-    public async Task LoadBundles()
+    public void LoadBundles()
     {
         var assembly = Assembly.GetExecutingAssembly();
         foreach (var name in assembly.GetManifestResourceNames())
         {
-            await using var stream = assembly.GetManifestResourceStream(name);
-            await using MemoryStream memoryStream = new();
+            using var stream = assembly.GetManifestResourceStream(name);
+            if (stream == null)
+            {
+                continue;
+            }
 
             var bundleName = name.Replace("Fika.Core.Bundles.Files.", "")
                 .Replace(".bundle", "");
 
             if (bundleName == "masterbundle")
             {
-                await stream.CopyToAsync(memoryStream);
-                var assetBundle = AssetBundle.LoadFromMemoryAsync(memoryStream.ToArray());
-                while (!assetBundle.isDone)
-                {
-                    await Task.Yield();
-                }
-
-                _masterBundle = assetBundle.assetBundle;
+                using MemoryStream memoryStream = new((int)stream.Length);
+                stream.CopyTo(memoryStream);
+                _masterBundle = AssetBundle.LoadFromMemory(memoryStream.ToArray());
             }
             else
             {
                 FikaGlobals.LogFatal("Unknown bundle loaded! Terminating...");
-                AsyncWorker.RunInMainTread(Application.Quit);
+                Application.Quit();
             }
         }
     }
