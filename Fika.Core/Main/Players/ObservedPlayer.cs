@@ -2606,6 +2606,7 @@ public sealed class ObservedPlayer : FikaPlayer
             _leftHand = 1f - (GetCurveValue(PlayerAnimator.LEFT_HAND_WEIGHT) * num2);
             ThirdPersonWeaponRootAuthority = MovementContext.IsInMountedState ? 0f : (GetCurveValue(PlayerAnimator.WEAPON_ROOT_3RD) * num2);
             AdjustUtilityLayerWeight(_lastDistance);
+            UpdateLeftStanceLayerWeight(num4, deltaTime);
             if (_armsupdated)
             {
                 var num5 = ThirdPersonWeaponRootAuthority;
@@ -2658,6 +2659,26 @@ public sealed class ObservedPlayer : FikaPlayer
                 HandsController.ManualLateUpdate(deltaTime);
             }
         }
+    }
+
+    private void UpdateLeftStanceLayerWeight(float leftStanceCurve, float deltaTime)
+    {
+        if (IsObservedAI)
+        {
+            return;
+        }
+
+        if (MovementContext.LeftStanceEnabled)
+        {
+            _leftStanceLayerWeight = 1f;
+        }
+        else if (leftStanceCurve <= 0f)
+        {
+            _leftStanceLayerWeight = Mathf.Lerp(_leftStanceLayerWeight, 0f, deltaTime * _lsLayerLerpSpeed);
+        }
+
+        var playerAnimator = MovementContext.PlayerAnimator;
+        playerAnimator.SetLayerWeight(playerAnimator.LeftStanceLayer, _leftStanceLayerWeight);
     }
 
     #region handControllers
