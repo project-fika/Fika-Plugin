@@ -329,6 +329,8 @@ public partial class FreeCamera : MonoBehaviour
             return;
         }
 
+        UpdateListener();
+
         // Toggle input
         if (Input.GetKeyDown(KeyCode.Home))
         {
@@ -740,6 +742,7 @@ public partial class FreeCamera : MonoBehaviour
     {
         if (!active)
         {
+            StopListener();
             _freecamUI.gameObject.SetActive(false);
             if (_nightVision != null && _nightVision.On)
             {
@@ -754,6 +757,8 @@ public partial class FreeCamera : MonoBehaviour
             var player = Singleton<GameWorld>.Instance.MainPlayer;
             if (player != null && player.HealthController.IsAlive)
             {
+                Singleton<BetterAudio>.Instance.TransitToEnvironment(player.Environment);
+
                 if (_nightVisionActive)
                 {
                     player.NightVisionObserver.Component.Togglable.ForceToggle(true);
@@ -770,6 +775,7 @@ public partial class FreeCamera : MonoBehaviour
 
         if (active)
         {
+            StartListener();
             _freecamUI.gameObject.SetActive(true);
             if (_showOverlay)
             {
@@ -880,6 +886,8 @@ public partial class FreeCamera : MonoBehaviour
         FikaPlayer.OnPlayerDeath -= OnPlayerDeath;
 
         FikaPlugin.Instance.Settings.KeybindOverlay.SettingChanged -= KeybindOverlay_SettingChanged;
+
+        StopListener();
 
         _playersTracker.Clear();
         _players.Clear();
