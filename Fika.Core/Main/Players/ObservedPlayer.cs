@@ -187,7 +187,9 @@ public sealed class ObservedPlayer : FikaPlayer
     {
         get
         {
-            return Mathf.Max(1f, Singleton<BetterAudio>.Instance.ProtagonistHearing + 1f);
+            var audio = Singleton<BetterAudio>.Instance;
+            var hearing = Mathf.Max(1f, audio.ProtagonistHearing + 1f);
+            return FikaBackendUtils.IsHeadless ? hearing : hearing * audio.CurrentHeadphonesTemplate.RolloffMultiplier;
         }
     }
 
