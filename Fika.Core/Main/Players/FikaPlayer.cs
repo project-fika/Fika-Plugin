@@ -1488,7 +1488,13 @@ public partial class FikaPlayer : LocalPlayer
 
     public override void TripwireInteraction(TripwireSynchronizableObject tripwire)
     {
-        base.TripwireInteraction(tripwire);
+        if (FikaBackendUtils.IsServer)
+        {
+            Singleton<GameWorld>.Instance.DeActivateTripwire(tripwire);
+            UpdateInteractionCast();
+            return;
+        }
+
         SynchronizableObjectPacket data = new()
         {
             ObjectType = SynchronizableObjectType.Tripwire,
@@ -1507,7 +1513,7 @@ public partial class FikaPlayer : LocalPlayer
         UpdateInteractionCast();
 
         var packet = new DisarmTripwirePacket(data);
-        FikaGlobals.NetworkManager.SendGenericPacket(in packet, DeliveryMethod.ReliableOrdered, true);
+        FikaGlobals.NetworkManager.SendGenericPacket(in packet, DeliveryMethod.ReliableOrdered);
     }
 
     public override void EventObjectInteraction(EventObjectController controller, int objectId, EventObject.EInteraction interaction)

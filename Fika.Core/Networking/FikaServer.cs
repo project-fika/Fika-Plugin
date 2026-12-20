@@ -522,6 +522,11 @@ public sealed partial class FikaServer : MonoBehaviour, INetEventListener, INatP
 
             if (syncObject is TripwireSynchronizableObject tripwire)
             {
+                if (tripwire.TripwireState == ETripwireState.Inert)
+                {
+                    continue;
+                }
+
                 SpawnSyncObjectPacket packet = new()
                 {
                     ObjectType = SynchronizableObjectType.Tripwire,

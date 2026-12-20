@@ -811,9 +811,6 @@ public sealed partial class FikaClient : MonoBehaviour, INetEventListener, IFika
             case EGenericPacketType.MineEvent:
                 reader.GetUnmanaged<MineEventPacket>().Execute();
                 break;
-            case EGenericPacketType.DisarmTripwire:
-                new DisarmTripwirePacket(reader).Execute();
-                break;
             case EGenericPacketType.SpawnBTR:
                 new SpawnBTRPacket(reader).Execute();
                 break;
