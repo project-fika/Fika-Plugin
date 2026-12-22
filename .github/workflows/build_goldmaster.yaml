@@ -48,9 +48,11 @@ jobs:
 
       - name: Copy loose files
         run: |
-          mkdir -p BepInEx/plugins/Fika
+          mkdir -p BepInEx/plugins/Fika/Docs/.agents/skills/fika-modding
           cp -r output/Fika.Core.dll BepInEx/plugins/Fika
           cp Licenses/* BepInEx/plugins/Fika
+          cp AGENTS.md BepInEx/plugins/Fika/Docs/
+          cp .agents/skills/fika-modding/SKILL.md BepInEx/plugins/Fika/Docs/.agents/skills/fika-modding/
 
       - name: Zip the build and loose files
         run: zip -r "Fika Release ${{ inputs.release_version }}.zip" BepInEx/plugins/Fika
