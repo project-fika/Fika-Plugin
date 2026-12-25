@@ -31,6 +31,11 @@ public class FikaCutsceneManager
     {
         get
         {
+            if (_gameWorld.CutscenesClientController?._currentCutsceneClientOnly == true)
+            {
+                return true;
+            }
+
             if (!TryGetMyNetId(out var myNetId))
             {
                 return false;
