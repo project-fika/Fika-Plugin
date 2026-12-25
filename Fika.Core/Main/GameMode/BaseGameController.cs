@@ -548,7 +548,6 @@ public abstract class BaseGameController : Il2CppSystem.Object
             Season = ESeason.Winter;
         }
         WeatherReady = true;
-        FikaBackendUtils.CustomRaidSettings.UseCustomWeather = false;
 
         SeasonsController seasonController = new();
         _gameWorld.SeasonsController = seasonController;

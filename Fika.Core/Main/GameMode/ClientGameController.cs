@@ -537,7 +537,6 @@ public class ClientGameController : BaseGameController
         {
             Logger.LogInfo("Location is 'Laboratory', skipping weather generation");
             Season = ESeason.Summer;
-            FikaBackendUtils.CustomRaidSettings.UseCustomWeather = false;
         }
         else
         {

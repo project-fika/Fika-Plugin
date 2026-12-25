@@ -424,7 +424,6 @@ public class HostGameController : BaseGameController, IBotGame
         {
             Logger.LogInfo("Location is 'Laboratory', skipping weather generation");
             Season = ESeason.Summer;
-            FikaBackendUtils.CustomRaidSettings.UseCustomWeather = false;
         }
         else
         {
