@@ -902,8 +902,32 @@ public sealed class CoopGame : BaseLocalGame<EftGamePlayerOwner>, IFikaGame, ICl
         {
             EnvironmentManager.Instance.Stop();
         }
-        MonoBehaviourSingleton<PreloaderUI>.Instance.StartBlackScreenShow(1f, 1f, new System.Action(stopManager.ExitOverride));
+        LeaveAfterBlackScreen(stopManager.ExitOverride);
         AppEnvironment.Config.UseSpiritPlayer = false;
+    }
+
+    private void LeaveAfterBlackScreen(System.Action leave)
+    {
+        var hasLeft = false;
+        void LeaveOnce()
+        {
+            if (hasLeft)
+            {
+                return;
+            }
+
+            hasLeft = true;
+            leave();
+        }
+
+        StartCoroutine(BlackScreenTimeout(LeaveOnce).ToIl2Cpp());
+        MonoBehaviourSingleton<PreloaderUI>.Instance.StartBlackScreenShow(1f, 1f, new System.Action(LeaveOnce));
+    }
+
+    private static IEnumerator BlackScreenTimeout(System.Action leave)
+    {
+        yield return new WaitForSeconds(2f);
+        leave();
     }
 
     internal void StopForFastRejoin()
@@ -1207,7 +1231,7 @@ public sealed class CoopGame : BaseLocalGame<EftGamePlayerOwner>, IFikaGame, ICl
         {
             EnvironmentManager.Instance.Stop();
         }
-        MonoBehaviourSingleton<PreloaderUI>.Instance.StartBlackScreenShow(1f, 1f, new System.Action(stopManager.ExitOverride));
+        LeaveAfterBlackScreen(stopManager.ExitOverride);
         AppEnvironment.Config.UseSpiritPlayer = false;
     }
 
