@@ -117,15 +117,9 @@ public sealed class CoopGame : BaseLocalGame<EftGamePlayerOwner>, IFikaGame, ICl
 
         FikaGlobals.NetworkManager.RaidSide = localRaidSettings.playerSide;
 
-        var gameTime = backendDateTime;
+        var gameTime = FikaBackendUtils.GetRaidDateTime(backendDateTime, timeAndWeather);
         if (timeAndWeather.HourOfDay != -1)
         {
-            _logger.LogInfo($"Using custom time, hour of day: {timeAndWeather.HourOfDay}");
-            var currentTime = backendDateTime.StatedGameDateTime;
-            DateTime newTime = new(currentTime.Year, currentTime.Month, currentTime.Day, timeAndWeather.HourOfDay,
-                currentTime.Minute, currentTime.Second, currentTime.Millisecond);
-            gameTime = new(backendDateTime.StatedRealDateTime, (newTime).ToIl2Cpp(), backendDateTime.TimeFactor);
-            gameTime.Reset((newTime).ToIl2Cpp());
             dateTime = EDateTime.CURR;
         }
 
@@ -144,13 +138,6 @@ public sealed class CoopGame : BaseLocalGame<EftGamePlayerOwner>, IFikaGame, ICl
         if (coopGame.GameController.IsServer)
         {
             gameWorld.World.RegisterNetworkInteractionObjects();
-        }
-
-        if (timeAndWeather.TimeFlowType != ETimeFlowType.x1)
-        {
-            var newFlow = timeAndWeather.TimeFlowType.ToTimeFlow();
-            coopGame.GameWorld.GameDateTime.TimeFactor = newFlow;
-            _logger.LogInfo($"Using custom time flow: {newFlow}");
         }
 
         if (FikaBackendUtils.CustomRaidSettings.UseCustomWeather && coopGame.GameController.IsServer)

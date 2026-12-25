@@ -196,6 +196,41 @@ public static class FikaBackendUtils
         TransitData = null;
     }
 
+    private static GameDateTime _customRaidTime;
+
+    /// <summary>
+    /// Get the clock to start a raid with. A custom time keeps running through transits
+    /// </summary>
+    /// <param name="backendDateTime">The clock of the backend</param>
+    /// <param name="timeAndWeather">The time settings of the raid</param>
+    /// <returns>The clock with the custom time, or the backend clock if the raid has no custom time</returns>
+    public static GameDateTime GetRaidDateTime(GameDateTime backendDateTime, TimeAndWeatherSettings timeAndWeather)
+    {
+        var hasCustomHour = timeAndWeather.HourOfDay != -1;
+        var hasCustomFlow = timeAndWeather.TimeFlowType != ETimeFlowType.x1;
+        if (!hasCustomHour && !hasCustomFlow)
+        {
+            return backendDateTime;
+        }
+
+        if (IsTransit && _customRaidTime != null)
+        {
+            FikaGlobals.LogInfo($"Continuing custom time from previous raid: {_customRaidTime.Calculate().ToManaged():G}");
+            return _customRaidTime;
+        }
+
+        var startTime = backendDateTime.Calculate().ToManaged();
+        if (hasCustomHour)
+        {
+            startTime = startTime.AddHours(timeAndWeather.HourOfDay - startTime.Hour);
+        }
+        var timeFlow = hasCustomFlow ? timeAndWeather.TimeFlowType.ToTimeFlow() : backendDateTime.TimeFactor;
+
+        FikaGlobals.LogInfo($"Using custom time: {startTime:G}, time flow: {timeFlow}");
+        _customRaidTime = new(DateTimeExtensions.UtcNow, startTime.ToIl2Cpp(), timeFlow);
+        return _customRaidTime;
+    }
+
     public static bool JoinMatch(string profileId, string serverId, out CreateMatch result, out string errorMessage)
     {
         result = new CreateMatch();
