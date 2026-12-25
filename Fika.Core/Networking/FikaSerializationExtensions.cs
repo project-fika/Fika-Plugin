@@ -1237,7 +1237,8 @@ public static class FikaSerializationExtensions
     public static void PutGameDateTime(this NetDataWriter writer, GameDateTime gameDateTime)
     {
         writer.Put(gameDateTime.StatedRealDateTime.ToBinary());
-        writer.Put(gameDateTime.StatedGameDateTime.ToBinary());
+        // The clock on the other side starts counting from this time when it is read
+        writer.Put(gameDateTime.Calculate().ToBinary());
         writer.Put(gameDateTime.TimeFactor);
         writer.Put(gameDateTime.TimeFactorMod);
     }

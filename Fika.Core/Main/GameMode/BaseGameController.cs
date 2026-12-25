@@ -1057,6 +1057,10 @@ public abstract class BaseGameController : Il2CppSystem.Object
             Logger.LogInfo($"Received date from server, was [{coopGame.GameDateTime.Calculate().ToManaged():G}] - new [{gameDateTime.Calculate().ToManaged():G}]");
             coopGame.GameDateTime = gameDateTime;
             coopGame.GameWorld.GameDateTime = gameDateTime;
+            if (TODSkyProvider.IsAvailable)
+            {
+                TODSkyProvider.Instance.CurrentTime.GameDateTime = gameDateTime;
+            }
             _timeSet = true;
         }
     }
