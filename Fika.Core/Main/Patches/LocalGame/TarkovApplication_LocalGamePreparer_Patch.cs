@@ -44,12 +44,16 @@ public sealed class TarkovApplication_LocalGamePreparer_Patch : ModulePatch
     }
 
     [PatchPostfix]
-    public static void Postfix(Il2CppSystem.Threading.Tasks.Task __result)
+    public static void Postfix(TarkovApplication __instance, Il2CppSystem.Threading.Tasks.Task __result)
     {
         if (FikaBackendUtils.IsTutorial || FikaBackendUtils.IsTransit || __result == null)
         {
             return;
         }
+
+        // The game skips unloading when this is still set from an earlier cancelled raid. The leftover game world would
+        // then close the connection of the next raid
+        __instance._postRaidUnloadGameCompleted = false;
 
         // Disposing the game world on cancel resets the client type, so it is read before the matching runs
         _ = LeaveIfCancelled(__result, FikaBackendUtils.IsServer);
