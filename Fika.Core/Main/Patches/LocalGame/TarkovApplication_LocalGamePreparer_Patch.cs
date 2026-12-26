@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Reflection;
 using Comfort.Common;
+using Diz.Jobs;
 using EFT;
 using EFT.Communications;
 using Fika.Core.Main.Utils;
@@ -26,6 +27,7 @@ public sealed class TarkovApplication_LocalGamePreparer_Patch : ModulePatch
     [PatchPrefix]
     public static async void Prefix(TarkovApplication __instance)
     {
+        ForceLoading(true);
         FikaBackendUtils.IsTutorial = FikaBackendUtils.IsTutorialLocation(__instance._raidSettings?.LocationId);
         if (FikaBackendUtils.IsTutorial)
         {
@@ -46,6 +48,7 @@ public sealed class TarkovApplication_LocalGamePreparer_Patch : ModulePatch
     [PatchPostfix]
     public static void Postfix(TarkovApplication __instance, Il2CppSystem.Threading.Tasks.Task __result)
     {
+        _ = EndForceLoading(__result);
         if (FikaBackendUtils.IsTutorial || FikaBackendUtils.IsTransit || __result == null)
         {
             return;
@@ -57,6 +60,39 @@ public sealed class TarkovApplication_LocalGamePreparer_Patch : ModulePatch
 
         // Disposing the game world on cancel resets the client type, so it is read before the matching runs
         _ = LeaveIfCancelled(__result, FikaBackendUtils.IsServer);
+    }
+
+    /// <summary>
+    /// Pool creation, loot spawning and most other steps of a raid load run as <see cref="JobScheduler"/> continuations.
+    /// Outside force mode those only get half a frame (4 ms at 120 fps), and while frames run longer than the target only
+    /// every 7th one; in force mode every frame, 50 ms. The game wraps its own matching calls in SetForceMode, but joining
+    /// from the main menu and reconnecting start LocalGameMatching directly and loaded at the background rate.
+    /// </summary>
+    private static void ForceLoading(bool enable)
+    {
+        if (Singleton<JobScheduler>.Instantiated)
+        {
+            Singleton<JobScheduler>.Instance.SetForceMode(enable);
+        }
+    }
+
+    private static async Task EndForceLoading(Il2CppSystem.Threading.Tasks.Task matching)
+    {
+        try
+        {
+            if (matching != null)
+            {
+                await matching.AsManaged();
+            }
+        }
+        catch (Exception)
+        {
+            // a cancelled or failed matching is handled by its caller and LeaveIfCancelled
+        }
+        finally
+        {
+            ForceLoading(false);
+        }
     }
 
     private static async Task LeaveIfCancelled(Il2CppSystem.Threading.Tasks.Task matching, bool isServer)
