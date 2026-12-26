@@ -857,6 +857,8 @@ public sealed partial class FikaServer
                 hostGameController.SendBtrSpawn(peer);
             }
 
+            SettledLootSender.Send(gameWorld, this, peer, null);
+
             ReconnectPacket finishPacket = new()
             {
                 Type = EReconnectDataType.Finished

@@ -3,6 +3,7 @@ using Comfort.Common;
 using EFT;
 using EFT.Ballistics;
 using EFT.Interactive;
+using Fika.Core.Main.Components;
 using Fika.Core.Networking;
 using Fika.Core.Networking.Packets.Generic.SubPackets;
 using Fika.Core.Networking.Packets.World;
@@ -21,6 +22,7 @@ public class FikaHostWorld : World
     {
     }
 
+    private SettledLootSender _settledLoot;
     public List<EFT.LootSyncPacket> LootSyncPackets;
     public WorldPacket WorldPacket;
 
@@ -35,6 +37,7 @@ public class FikaHostWorld : World
         hostWorld._server = Singleton<FikaServer>.Instance;
         hostWorld._server.FikaHostWorld = hostWorld;
         hostWorld._gameWorld = gameWorld;
+        hostWorld._settledLoot = new();
         hostWorld.LootSyncPackets = new List<EFT.LootSyncPacket>(8);
         hostWorld.WorldPacket = new()
         {
@@ -63,6 +66,7 @@ public class FikaHostWorld : World
     protected void Update()
     {
         UpdateLootItems(_gameWorld.LootItems);
+        _settledLoot.Update(_gameWorld, _server);
     }
 
     public void AddLootSyncStruct(EFT.LootSyncPacket syncStruct)

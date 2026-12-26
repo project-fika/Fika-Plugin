@@ -865,6 +865,14 @@ public sealed partial class FikaClient
         }
     }
 
+    private void OnSettledLootPacketReceived(SettledLootPacket packet)
+    {
+        if (Singleton<GameWorld>.Instantiated)
+        {
+            SettledLootSender.Receive(Singleton<GameWorld>.Instance, packet);
+        }
+    }
+
     private void OnStatisticsPacketReceived(StatisticsPacket packet)
     {
         ServerFPS = packet.ServerFPS;

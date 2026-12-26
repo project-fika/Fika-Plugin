@@ -275,6 +275,7 @@ public sealed partial class FikaClient : MonoBehaviour, INetEventListener, IFika
         RegisterPacket<StatisticsPacket>(OnStatisticsPacketReceived);
         RegisterPacket<CorpsePositionPacket>(OnCorpsePositionPacketReceived);
         RegisterPacket<WorldLootPacket>(OnWorldLootPacketReceived);
+        RegisterPacket<SettledLootPacket>(OnSettledLootPacketReceived);
         RegisterPacket<ReconnectPacket>(OnReconnectPacketReceived);
         RegisterPacket<SpawnSyncObjectPacket>(OnSpawnSyncObjectPacketReceived);
         RegisterPacket<BTRInteractionPacket>(OnBTRInteractionPacketReceived);
