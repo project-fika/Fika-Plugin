@@ -31,11 +31,18 @@ public sealed class HostInventoryOperationHandler : IDisposable
 
     public void HandleResult(IResult result)
     {
-        if (!result.Succeed)
+        try
         {
-            FikaGlobals.LogError($"[{Time.frameCount}][{InventoryController.Name}] {InventoryController.ID} - Local operation failed: {Operation.Id} - {Operation}\r\nError: {result.Error}");
+            if (!result.Succeed)
+            {
+                FikaGlobals.LogError($"[{Time.frameCount}][{InventoryController.Name}] {InventoryController.ID} - Local operation failed: {Operation.Id} - {Operation}\r\nError: {result.Error}");
+            }
+            Callback?.Invoke(result);
         }
-        Callback?.Invoke(result);
+        finally
+        {
+            InventoryController.ReturnHandler(this);
+        }
     }
 
     public void Dispose()

@@ -33,12 +33,19 @@ public sealed class BotInventoryOperationHandler : IDisposable
 
     public void HandleResult(IResult result)
     {
-        if (result.Failed)
+        try
         {
-            FikaGlobals.LogWarning($"BotInventoryOperationHandler: Operation has failed! Controller: {_inventoryController.Name}, Operation ID: {Operation.Id}, Operation: {Operation}, Error: {result.Error}");
-        }
+            if (result.Failed)
+            {
+                FikaGlobals.LogWarning($"BotInventoryOperationHandler: Operation has failed! Controller: {_inventoryController.Name}, Operation ID: {Operation.Id}, Operation: {Operation}, Error: {result.Error}");
+            }
 
-        Callback?.Invoke(result);
+            Callback?.Invoke(result);
+        }
+        finally
+        {
+            _inventoryController.ReturnHandler(this);
+        }
     }
 
     public void Dispose()

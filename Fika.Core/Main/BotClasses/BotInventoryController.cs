@@ -103,31 +103,27 @@ public sealed class BotInventoryController : BaseInventoryController
 
     private void RunBotOperation(EFT.InventoryLogic.Operations.AbstractOperation operation, Callback callback, bool replicate)
     {
+        // The handler goes back when the operation has finished, which can be long after Execute returned
         var handler = _botInventoryOperationHandlerPool.Get();
         handler.Set(this, operation, callback);
-        try
+        if (CanExecute(operation))
         {
-            if (CanExecute(operation))
+            if (replicate)
             {
-                if (replicate)
-                {
 #if DEBUG
-                    FikaGlobals.LogInfo($"Sending bot operation {operation.GetType()} from {_fikaBot.Profile.Nickname}");
+                FikaGlobals.LogInfo($"Sending bot operation {operation.GetType()} from {_fikaBot.Profile.Nickname}");
 #endif
-                    var packet = new InventoryPacket(_fikaBot.NetId, operation);
-                    _fikaBot.PacketSender.NetworkManager.SendGenericPacket(in packet, DeliveryMethod.ReliableOrdered, true);
-                }
-
-                handler.Operation.Execute(new System.Action<Comfort.Common.IResult>(handler.HandleResult));
-                return;
+                var packet = new InventoryPacket(_fikaBot.NetId, operation);
+                _fikaBot.PacketSender.NetworkManager.SendGenericPacket(in packet, DeliveryMethod.ReliableOrdered, true);
             }
-            handler.Operation.Dispose();
-            handler.Callback?.Fail($"Can't execute {handler.Operation}", 1);
+
+            handler.Operation.Execute(new System.Action<Comfort.Common.IResult>(handler.HandleResult));
+            return;
         }
-        finally
-        {
-            _botInventoryOperationHandlerPool.ReturnHandler(handler);
-        }
+
+        handler.Operation.Dispose();
+        handler.Callback?.Fail($"Can't execute {handler.Operation}", 1);
+        ReturnHandler(handler);
     }
 
     public override SearchContentOperation CreateSearchOperation(SearchableItem item)

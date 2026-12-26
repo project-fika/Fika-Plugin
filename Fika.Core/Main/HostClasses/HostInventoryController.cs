@@ -185,24 +185,20 @@ public sealed class HostInventoryController : BaseInventoryController
             return;
         }
 
+        // The handler goes back when the operation has finished, which can be long after Execute returned
         var handler = _hostInventoryOperationHandlerPool.Get();
         handler.Set(this, operation, callback);
-        try
+        if (CanExecute(handler.Operation))
         {
-            if (CanExecute(handler.Operation))
-            {
-                handler.Operation.Execute(handler.HandleResultDelegate);
-                var packet = new InventoryPacket(FikaPlayer.NetId, operation);
-                FikaPlayer.PacketSender.NetworkManager.SendGenericPacket(in packet, deliveryMethod: DeliveryMethod.ReliableOrdered, true);
-                return;
-            }
-            handler.Operation.Dispose();
-            handler.Callback?.Fail($"Can't execute {handler.Operation}", 1);
+            handler.Operation.Execute(handler.HandleResultDelegate);
+            var packet = new InventoryPacket(FikaPlayer.NetId, operation);
+            FikaPlayer.PacketSender.NetworkManager.SendGenericPacket(in packet, deliveryMethod: DeliveryMethod.ReliableOrdered, true);
+            return;
         }
-        finally
-        {
-            _hostInventoryOperationHandlerPool.ReturnHandler(handler);
-        }
+
+        handler.Operation.Dispose();
+        handler.Callback?.Fail($"Can't execute {handler.Operation}", 1);
+        ReturnHandler(handler);
     }
 
     public override bool HasCultistAmulet(out CultistAmulet amulet)
