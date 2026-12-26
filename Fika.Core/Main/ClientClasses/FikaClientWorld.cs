@@ -2,6 +2,7 @@
 using Comfort.Common;
 using EFT;
 using EFT.Interactive;
+using EFT.SynchronizableObjects;
 using Fika.Core.Networking;
 using Fika.Core.Networking.Packets.World;
 using System;
@@ -62,8 +63,27 @@ public class FikaClientWorld : World
     public void Update()
     {
         UpdateLootItems(_clientGameWorld.LootItems);
+        DropStatesOfUnknownObjects();
         _clientGameWorld.ClientSynchronizableObjectLogicProcessor.ProcessSyncObjectPackets((SyncObjectPackets).ToIl2CppList());
         SyncObjectPackets.Clear();
+    }
+
+    /// <summary>
+    /// The game takes a new object from the pool for a state with an unknown id. That is how planes appear, but crates and tripwires
+    /// come with their own spawn packet: a state that is here before it (after a reconnect the world packets are) would leave
+    /// a second, empty crate that then gets all the states of the real one.
+    /// </summary>
+    private void DropStatesOfUnknownObjects()
+    {
+        for (var i = SyncObjectPackets.Count - 1; i >= 0; i--)
+        {
+            var packet = SyncObjectPackets[i];
+            if (packet.ObjectType != SynchronizableObjectType.AirPlane
+                && _clientGameWorld.ClientSynchronizableObjectLogicProcessor.TryTakeActiveObject(packet.ObjectId) == null)
+            {
+                SyncObjectPackets.RemoveAt(i);
+            }
+        }
     }
 
     public void AddLootSyncStruct(EFT.LootSyncPacket syncStruct)

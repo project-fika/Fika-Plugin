@@ -209,6 +209,7 @@ public class FikaClientGameWorld : ClientLocalGameWorld
         Singleton<GlobalEventDispatcher>.Instance?.OnFlareDelegateField = null;
         base.Dispose();
         Singleton<FikaClientGameWorld>.Release(this);
+        Fika.Core.Main.Patches.Airdrops.AirdropFlare.Clear();
         FikaTriggerSync.Instance?.Dispose();
         NetManagerUtils.DestroyNetManager(false);
         List<SynchronizableObject> syncObjects = [.. SynchronizableObjectLogicProcessor.GetSynchronizableObjects()];

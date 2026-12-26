@@ -570,7 +570,8 @@ public sealed partial class FikaServer : MonoBehaviour, INetEventListener, INatP
                         AirdropType = airdrop.AirdropType,
                         AirdropItem = item,
                         ContainerId = item.Id,
-                        NetId = container.NetId
+                        NetId = container.NetId,
+                        ContainerState = HasSyncState(container) ? container.GetStatusInfo(true).State : (byte)EDoorState.Shut
                     }
                 };
                 SendDataToPeer(ref packet, DeliveryMethod.ReliableOrdered, peer);

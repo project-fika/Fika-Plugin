@@ -131,6 +131,7 @@ public class FikaHostGameWorld : ClientLocalGameWorld
         Singleton<GlobalEventDispatcher>.Instance?.OnFlareDelegateField = null;
         base.Dispose();
         Singleton<FikaHostGameWorld>.Release(this);
+        Fika.Core.Main.Patches.Airdrops.AirdropFlare.Clear();
         FikaTriggerSync.Instance?.Dispose();
         MineManager.OnExplosion -= OnMineExplode;
         NetManagerUtils.DestroyNetManager(true);

@@ -5,6 +5,7 @@ using EFT.Airdrop;
 using EFT.Interactive;
 using EFT.InventoryLogic;
 using EFT.SynchronizableObjects;
+using Fika.Core.Main.Components;
 using Fika.Core.Main.Players;
 using Fika.Core.Main.Utils;
 
@@ -12,6 +13,11 @@ namespace Fika.Core.Networking.Packets.World;
 
 public class SpawnSyncObjectSubPackets
 {
+    private static SynchronizableObject FindActive(SynchronizableObjectLogicProcessor processor, int objectId)
+    {
+        return processor is ClientSynchronizableObjectLogicProcessor clientProcessor ? clientProcessor.TryTakeActiveObject(objectId) : null;
+    }
+
     public class SpawnTripwire : ISubPacket
     {
         public int ObjectId;
@@ -48,6 +54,12 @@ public class SpawnSyncObjectSubPackets
                 return;
             }
 
+            // Sent to everybody when it was planted, and again to somebody who was just joining
+            if (FindActive(processor, ObjectId) != null)
+            {
+                return;
+            }
+
             if (Singleton<ItemFactory>.Instance.CreateItem(GrenadeId, GrenadeTemplate, null) is not ThrowWeap grenadeClass)
             {
                 FikaGlobals.LogError("OnSpawnSyncObjectPacketReceived: Item with id " + GrenadeId + " is not a grenade!");
@@ -61,6 +73,33 @@ public class SpawnSyncObjectSubPackets
             processor.InitSyncObject(syncObject, syncObject.transform.position, syncObject.transform.rotation.eulerAngles, syncObject.ObjectId);
 
             syncObject.SetupGrenade(grenadeClass, PlayerRaidId, Position, ToPosition);
+            RemoveGrenadeOfBot();
+        }
+
+        /// <summary>
+        /// The operation of a bot that plants a tripwire is not replicated, it would keep the grenade here
+        /// </summary>
+        private void RemoveGrenadeOfBot()
+        {
+            if (!CoopHandler.TryGetCoopHandler(out var coopHandler))
+            {
+                return;
+            }
+
+            foreach (var player in coopHandler.Players.Values)
+            {
+                if (!player.IsObservedAI || player.RaidId != PlayerRaidId)
+                {
+                    continue;
+                }
+
+                var result = player.FindItemById(GrenadeId);
+                if (result.Succeeded)
+                {
+                    ItemManipulator.Discard(result.Value, player.InventoryController);
+                }
+                return;
+            }
         }
 
         public void Serialize(NetDataWriter writer)
@@ -127,6 +166,7 @@ public class SpawnSyncObjectSubPackets
         public Item AirdropItem;
         public MongoID ContainerId;
         public int NetId;
+        public byte ContainerState = (byte)EDoorState.Shut;
 
         public SpawnAirdrop()
         {
@@ -143,6 +183,7 @@ public class SpawnSyncObjectSubPackets
             AirdropItem = reader.GetAirdropItem();
             ContainerId = reader.GetMongoID();
             NetId = reader.GetInt();
+            ContainerState = reader.GetByte();
         }
 
         public void Execute(FikaPlayer player)
@@ -150,6 +191,19 @@ public class SpawnSyncObjectSubPackets
             var processor = Singleton<GameWorld>.Instance.SynchronizableObjectLogicProcessor;
             if (processor == null)
             {
+                return;
+            }
+
+            // Again, with what is in it later than the loot. A crate that burnt out since then sends no states any more
+            var existing = FindActive(processor, ObjectId);
+            if (existing != null)
+            {
+                if (IsStatic && !existing.IsStatic)
+                {
+                    existing.transform.SetPositionAndRotation(Position, Rotation);
+                    existing.IsStatic = true;
+                    processor.InitStaticObject(existing);
+                }
                 return;
             }
 
@@ -180,6 +234,18 @@ public class SpawnSyncObjectSubPackets
             Singleton<GameWorld>.Instance.RegisterWorldInteractionObject(container);
             LootItem.CreateLootContainer(container, AirdropItem, AirdropItem.ShortName.Localized(null),
                     Singleton<GameWorld>.Instance, null);
+            // Crates are not in the list of objects the reconnect packet has the states of
+            if (ContainerState != (byte)EDoorState.Shut)
+            {
+                container.SetInitialSyncState(new()
+                {
+                    NetId = NetId,
+                    State = ContainerState
+                });
+            }
+
+            // Static once its smoke is burnt out, no states come for it any more
+            syncObject.IsStatic = IsStatic;
             if (!syncObject.IsStatic)
             {
                 processor.InitSyncObject(syncObject, syncObject.transform.position, syncObject.transform.rotation.eulerAngles, syncObject.ObjectId);
@@ -198,6 +264,7 @@ public class SpawnSyncObjectSubPackets
             writer.PutItem(AirdropItem);
             writer.PutMongoID(ContainerId);
             writer.Put(NetId);
+            writer.Put(ContainerState);
         }
     }
 }
