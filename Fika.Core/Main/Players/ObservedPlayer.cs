@@ -1870,6 +1870,15 @@ public sealed class ObservedPlayer : FikaPlayer
     }
 
     /// <summary>
+    /// The same slot in the inventory that was replaced and in the new one. FullId names the parent by its template: two rails of one
+    /// kind on a weapon have the same, and what sits on the second lost its bone
+    /// </summary>
+    private static string SlotKey(Slot slot)
+    {
+        return $"{slot.ParentItem.Id} {slot.ID}";
+    }
+
+    /// <summary>
     /// Rebuilds visual third-person slot views for all equipped items, holsters, and weapon bones.
     /// </summary>
     private void RefreshSlotViews()
@@ -1908,12 +1917,7 @@ public sealed class ObservedPlayer : FikaPlayer
                         var slot = kvp.Key.TryCast<Slot>();
                         if (slot != null && slot.ContainedItem != null)
                         {
-                            if (currentViews.ContainsKey(slot.FullId))
-                            {
-                                FikaGlobals.LogError("CRITICAL ERROR DICTIONARY: " + slot.FullId);
-                                continue;
-                            }
-                            currentViews.Add(slot.FullId, kvp.Value);
+                            currentViews[SlotKey(slot)] = kvp.Value;
                         }
                     }
                     controller.CCV.RemoveBones(controller.Weapon.AllSlots.Select(slot => (EFT.InventoryLogic.IContainer)slot).ToIl2CppList());
@@ -1935,13 +1939,9 @@ public sealed class ObservedPlayer : FikaPlayer
                                 controller.CCV.AddBone(slot, transform);
                                 continue;
                             }
-                            foreach (var kvp in currentViews)
+                            if (currentViews.TryGetValue(SlotKey(slot), out var view))
                             {
-                                if (kvp.Key == slot.FullId)
-                                {
-                                    controller.CCV.ContainerBones[slot] = kvp.Value;
-                                    break;
-                                }
+                                controller.CCV.ContainerBones[slot] = view;
                             }
                         }
                     }
