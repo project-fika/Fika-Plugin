@@ -57,6 +57,7 @@ public class LiteNetPeer : IPEndPoint
     private int _rttCount;
     private float _resendDelay = 27.0f;
     private float _pingSendTimer;
+    private int _unansweredPings;
     private float _rttResetTimer;
     private readonly Stopwatch _pingTimer = new Stopwatch();
     private float _timeSinceLastPacket;
@@ -1205,6 +1206,7 @@ public class LiteNetPeer : IPEndPoint
                 if (packet.Sequence == _pingPacket.Sequence)
                 {
                     _pingTimer.Stop();
+                    _unansweredPings = 0;
                     var elapsedMs = (int)_pingTimer.ElapsedMilliseconds;
                     _remoteDelta = BitConverter.ToInt64(packet.RawData, 3) + (elapsedMs * TimeSpan.TicksPerMillisecond) / 2 - DateTime.UtcNow.Ticks;
                     UpdateRoundTripTime(elapsedMs);
@@ -1364,7 +1366,10 @@ public class LiteNetPeer : IPEndPoint
             //send ping
             _pingPacket.Sequence++;
             //ping timeout
-            if (_pingTimer.IsRunning)
+            // One lost ping or pong says nothing about the round trip. Counting it as a sample of a whole ping interval raised the resend
+            // delay from about 200 ms to more than a second, and one lost packet then held the ordered channel for that long. A connection
+            // that really answers slower than the interval leaves several in a row open. Without a sample yet the first one counts
+            if (_pingTimer.IsRunning && (_rttCount == 0 || ++_unansweredPings >= 3))
             {
                 UpdateRoundTripTime((int)_pingTimer.ElapsedMilliseconds);
             }
