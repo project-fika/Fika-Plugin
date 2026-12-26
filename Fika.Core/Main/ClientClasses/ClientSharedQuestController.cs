@@ -273,7 +273,8 @@ public sealed class ClientSharedQuestController : ClientQuestController
     internal void ReceiveQuestRelayPacket(QuestRelayPacket packet)
     {
         var settings = FikaPlugin.Instance.Settings;
-        var easyKill = packet.CounterEvent is EGroupQuestCounterEvent.Kill && settings.SharedQuestProgression && settings.EasyKillConditions.Value;
+        var easyKill = packet.CounterEvent is EGroupQuestCounterEvent.Kill or EGroupQuestCounterEvent.Shot
+            && settings.SharedQuestProgression && settings.EasyKillConditions.Value;
         if (!easyKill && !AcceptsRelay(packet.CounterEvent))
         {
             return;
