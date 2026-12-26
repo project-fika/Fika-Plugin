@@ -72,6 +72,8 @@ public sealed class ClientStatisticsManager : BaseStatisticsManager
 
     private async Task SyncWithHost()
     {
+        NetDataWriter last = new();
+        NetDataWriter current = new();
         while (_syncing == this)
         {
             await Task.Delay(SyncIntervalMilliseconds);
@@ -83,7 +85,15 @@ public sealed class ClientStatisticsManager : BaseStatisticsManager
             try
             {
                 var packet = CreateSessionStats();
+                current.Reset();
+                packet.Serialize(current);
+                if (current.AsReadOnlySpan().SequenceEqual(last.AsReadOnlySpan()))
+                {
+                    continue;
+                }
+
                 Singleton<FikaClient>.Instance.SendData(ref packet, DeliveryMethod.ReliableOrdered);
+                (last, current) = (current, last);
             }
             catch (Exception ex)
             {
