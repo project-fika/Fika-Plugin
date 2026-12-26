@@ -85,9 +85,15 @@ public sealed class HostInventoryController : BaseInventoryController
 
     private async Task HandleOperation(EFT.InventoryLogic.Operations.AbstractOperation operation, Callback callback)
     {
-        if (_player.HealthController.IsAlive)
+        // Quest operations are not sent to anyone, there is nothing to wait for. One that the end of the raid sets off (a quest that
+        // hands itself in on extract) would find the player gone a frame later
+        if (_player.HealthController.IsAlive && operation is not BaseQuestOperation)
         {
             await Task.Yield();
+        }
+        if (FailIfHandsGone(_player, operation, callback))
+        {
+            return;
         }
         RunHostOperation(operation, callback);
     }

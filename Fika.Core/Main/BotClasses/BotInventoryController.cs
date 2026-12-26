@@ -94,6 +94,10 @@ public sealed class BotInventoryController : BaseInventoryController
         {
             await Task.Yield();
         }
+        if (FailIfHandsGone(_fikaBot, operation, callback))
+        {
+            return;
+        }
         RunBotOperation(operation, callback, true);
     }
 

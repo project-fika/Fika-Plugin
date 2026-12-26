@@ -49,6 +49,24 @@ public class BaseInventoryController : Player.PlayerOwnerInventoryController
         throw new NotImplementedException();
     }
 
+    /// <summary>
+    /// Fails an operation whose player lost its hands controller, instead of executing it. Execute runs a frame late, and the game asks the
+    /// hands controller whether it can execute without a null check, so an operation from the last frame before the raid is torn down threw
+    /// </summary>
+    /// <returns>true if the operation was failed and must not run</returns>
+    protected static bool FailIfHandsGone(Player player, EFT.InventoryLogic.Operations.AbstractOperation operation, Callback callback)
+    {
+        if (player != null && player.HandsController != null)
+        {
+            return false;
+        }
+
+        FikaGlobals.LogInfo($"Dropped {operation} for {(player != null ? player.Profile?.Nickname : "a destroyed player")}: hands controller already torn down");
+        operation.Dispose();
+        callback?.Fail($"Can't execute {operation}: the player is being torn down", 1);
+        return true;
+    }
+
     public override void RemoveItem(Item item, Callback callback)
     {
         TryRunNetworkTransaction(ItemManipulator.Remove(item, this, true), callback);
