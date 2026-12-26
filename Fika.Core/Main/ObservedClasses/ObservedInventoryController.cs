@@ -391,7 +391,14 @@ public sealed class ObservedInventoryController : Player.PlayerInventoryControll
             SetExfiltrationPayment(paymentDescriptor);
         }
 
-        return descriptor.ToInventoryOperation(_fikaPlayer);
+        var result = descriptor.ToInventoryOperation(_fikaPlayer);
+        if (result.Failed && _fikaPlayer.HandsController is ObservedFirearmController firearmController)
+        {
+            // The owner has finished the reload that moved this item, the hands here may still be in it. Nothing was changed yet
+            firearmController.FinishOperation();
+            result = descriptor.ToInventoryOperation(_fikaPlayer);
+        }
+        return result;
     }
 
     private void SyncIdSource(InventoryOperationDescriptor descriptor)

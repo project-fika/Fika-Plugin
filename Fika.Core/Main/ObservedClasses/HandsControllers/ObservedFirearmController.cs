@@ -30,10 +30,17 @@ public sealed class ObservedFirearmController : FirearmController
         base.Destroy();
     }
 
+    /// <summary>
+    /// Looked up on first use: packets can come in the frame the weapon was taken out, before <see cref="Start"/>
+    /// </summary>
     public Firearms WeaponManager
     {
         get
         {
+            if (_weaponManager == null)
+            {
+                _weaponManager = _weaponPrefab.ObjectInHands as Firearms;
+            }
             return _weaponManager;
         }
     }
@@ -73,7 +80,11 @@ public sealed class ObservedFirearmController : FirearmController
                 return;
             }
             _isAiming = value;
-            SetAimingInAnimator(_isAiming); // Set animator flags
+            // The game also lowers a gun that is being put away, its animators can be gone by then
+            if (FirearmsAnimator != null && _observedPlayer.MovementContext?.PlayerAnimator != null)
+            {
+                SetAimingInAnimator(_isAiming); // Set animator flags
+            }
             _observedPlayer.ProceduralWeaponAnimation.IsAiming = _isAiming;
         }
     }
@@ -126,17 +137,16 @@ public sealed class ObservedFirearmController : FirearmController
     private void Start()
     {
         _objectInHandsAnimator.SetAiming(false);
-        _weaponManager = _weaponPrefab.ObjectInHands as Firearms;
         // ScopeZoomHandler.Update drives the zoom from the local mouse wheel, an observed scope only follows packets.
-        _weaponManager.ValidateScopeSmoothZoomUpdate(false);
-        IsRevolver = Weapon is Revolver;
-        _stationaryWeapon = Weapon.IsStationaryWeapon;
+        WeaponManager.ValidateScopeSmoothZoomUpdate(false);
     }
 
     public static ObservedFirearmController Create(ObservedPlayer player, Weapon weapon)
     {
         var controller = CreateController<ObservedFirearmController>(player, weapon);
         controller._observedPlayer = player;
+        controller.IsRevolver = weapon is Revolver;
+        controller._stationaryWeapon = weapon.IsStationaryWeapon;
         return controller;
     }
 
@@ -178,6 +188,27 @@ public sealed class ObservedFirearmController : FirearmController
                 _hasFired = false;
             }
         }
+    }
+
+    /// <summary>
+    /// The host's shots, reloads and inventory operations come in when they happened there. A running operation here ends with an
+    /// animation event, which is later, or never while the player is culled. Finish it first, otherwise the round is taken
+    /// from a weapon that still has the old magazine, and the ammo stays off by one from then on.
+    /// </summary>
+    public void FinishOperation()
+    {
+        // Round by round reloads only count what the animation loaded, finishing one here would lose the rest
+        if (CurrentOperation is not (Idling or ReloadInternalMagBase))
+        {
+            FastForwardCurrentState();
+        }
+    }
+
+    public override void FastForwardCurrentState()
+    {
+        base.FastForwardCurrentState();
+        // The shell eject event it waited for does not come any more
+        _isThrowingPatron = false;
     }
 
     public override void ReloadMag(Magazine magazine, ItemAddress itemAddress, Callback callback)
@@ -311,16 +342,9 @@ public sealed class ObservedFirearmController : FirearmController
             return;
         }
 
-        _weaponManager.StartSpawnShell(_observedPlayer.Velocity * 0.66f, 0);
+        WeaponManager.StartSpawnShell(_observedPlayer.Velocity * 0.66f, 0);
         if (_boltActionReload)
         {
-            var magazine = Item.GetCurrentMagazine();
-            var weapon = Weapon;
-            if (magazine != null && magazine is not CylinderMagazine && weapon.HasChambers)
-            {
-                magazine.Cartridges.PopTo(_observedPlayer.InventoryController, Item.Chambers[0].CreateItemAddress());
-            }
-
             FirearmsAnimator.SetBoltActionReload(false);
             FirearmsAnimator.SetFire(false);
 
@@ -362,7 +386,7 @@ public sealed class ObservedFirearmController : FirearmController
     /// <param name="zoomValue">The zoom value to apply</param>
     public void SetScopeZoom(string sightId, int scopeIndex, float zoomValue)
     {
-        var visualControllers = _weaponManager._sightModVisualControllers;
+        var visualControllers = WeaponManager._sightModVisualControllers;
         if (visualControllers == null)
         {
             return;
@@ -444,6 +468,7 @@ public sealed class ObservedFirearmController : FirearmController
 
     public void HandleShotInfoPacket(in ShotInfoPacket packet, InventoryController inventoryController)
     {
+        FinishOperation();
         if (IsRevolver)
         {
             HandleRevolverShot(in packet, inventoryController);
@@ -454,6 +479,8 @@ public sealed class ObservedFirearmController : FirearmController
 
     public void HandleObservedMisfire(in MisfirePacket packet)
     {
+        FinishOperation();
+
         switch (packet.ShotType)
         {
             case EShotType.Misfire:
@@ -546,13 +573,15 @@ public sealed class ObservedFirearmController : FirearmController
             }
             else
             {
-                _weaponManager.MoveAmmoFromChamberToShellPort(true, 0);
+                WeaponManager.MoveAmmoFromChamberToShellPort(true, 0);
             }
         }
     }
 
     public void HandleObservedDryShot()
     {
+        FinishOperation();
+
         if (IsRevolver)
         {
             var revolver = Weapon;
@@ -620,7 +649,7 @@ public sealed class ObservedFirearmController : FirearmController
         }
         FirearmsAnimator.SetDoubleAction(Convert.ToSingle(revolver.CylinderHammerClosed));
         FirearmsAnimator.SetHammerArmed(!revolver.CylinderHammerClosed);
-        _weaponManager.MoveAmmoFromChamberToShellPort(true, firstIndex);
+        WeaponManager.MoveAmmoFromChamberToShellPort(true, firstIndex);
 
         FirearmsAnimator.SetAmmoOnMag(cylinderMagazine.Count);
 
@@ -705,7 +734,7 @@ public sealed class ObservedFirearmController : FirearmController
                 {
                     grenadeBullet.IsUsed = true;
                     slot.RemoveItem();
-                    _weaponManager.MoveAmmoFromChamberToShellPort(true, index);
+                    WeaponManager.MoveAmmoFromChamberToShellPort(true, index);
                     weapon.ShellsInChambers[index] = grenadeBullet.AmmoTemplate;
                     FirearmsAnimator.SetAmmoInChamber(weapon.ChamberAmmoCount);
                     FirearmsAnimator.SetShellsInWeapon(weapon.ShellsInWeaponCount);
@@ -738,15 +767,16 @@ public sealed class ObservedFirearmController : FirearmController
             else
             {
                 weapon.Chambers[0].RemoveItem();
-                HandleShellEvent(_weaponManager, packet.ChamberIndex, ammo, magazine);
+                HandleShellEvent(WeaponManager, packet.ChamberIndex, ammo, magazine);
             }
             FirearmsAnimator.SetAmmoInChamber(weapon.ChamberAmmoCount);
         }
 
         ammo.IsUsed = true;
 
+        // A bolt action also chambers the next round with the shot, working the bolt is only animation
         /*magazine is not CylinderMagazine &&*/
-        if (magazine?.Count > 0 && !weapon.BoltAction)
+        if (magazine?.Count > 0)
         {
             if (hasChambers && magazine.IsAmmoCompatible(Item.Chambers) && Item.Chambers[0].ContainedItem == null)
             {
@@ -793,11 +823,11 @@ public sealed class ObservedFirearmController : FirearmController
             bullet.IsUsed = true;
             if (!bullet.AmmoTemplate.RemoveShellAfterFire)
             {
-                _weaponManager.MoveAmmoFromChamberToShellPort(bullet.IsUsed, index);
+                WeaponManager.MoveAmmoFromChamberToShellPort(bullet.IsUsed, index);
             }
             else
             {
-                _weaponManager.DestroyPatronInWeapon();
+                WeaponManager.DestroyPatronInWeapon();
             }
             ammoSlot.RemoveItem();
         }

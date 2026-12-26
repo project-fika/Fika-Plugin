@@ -24,6 +24,7 @@ public readonly struct ChangeFireModePacket : IFirearmPacket
     {
         if (player.HandsController is ObservedFirearmController controller)
         {
+            controller.FinishOperation();
             controller.ChangeFireMode(FireMode);
         }
     }

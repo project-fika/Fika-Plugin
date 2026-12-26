@@ -22,6 +22,7 @@ public readonly struct RollCylinderPacket : IFirearmPacket
     {
         if (player.HandsController is ObservedFirearmController controller && controller.Weapon is Revolver)
         {
+            controller.FinishOperation();
             controller.RollCylinder(RollToZeroCamora);
         }
     }
