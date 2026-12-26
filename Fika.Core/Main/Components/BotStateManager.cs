@@ -124,9 +124,11 @@ public sealed class BotStateManager : MonoBehaviour
         {
             _server.BatchSendStates(_writer);
             _writtenPackets = 0;
-            _headerWritten = false;
-            _writer.Reset();
         }
+
+        // Also without a state, the header has the time of this tick
+        _headerWritten = false;
+        _writer.Reset();
     }
 
     private void OnDestroy()

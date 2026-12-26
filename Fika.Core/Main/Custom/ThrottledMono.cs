@@ -45,7 +45,8 @@ public abstract class ThrottledMono : MonoBehaviour
         if (_tickTimer >= _secondsPerTick)
         {
             Tick();
-            _tickTimer -= _secondsPerTick; // monos in Tarkov don't last long enough for accumulation drift to occur
+            // Not -=, after a hitch that ticks every frame until it caught up
+            _tickTimer %= _secondsPerTick;
         }
     }
 

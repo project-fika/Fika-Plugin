@@ -105,7 +105,8 @@ public sealed class ServerPacketSender : MonoBehaviour, IPacketSender
         if (_updateCount >= _updatesPerTick)
         {
             SendPlayerState();
-            _updateCount -= _updatesPerTick;
+            // Not -=, after a hitch that sends a state every frame until it caught up
+            _updateCount %= _updatesPerTick;
         }
     }
 
