@@ -155,8 +155,10 @@ public sealed partial class FikaServer : MonoBehaviour, INetEventListener, INatP
     internal FikaVOIPClient VOIPClient { get; set; }
 
 #if DEBUG
+#pragma warning disable CS0649, IDE0044
     private bool _rejectInventoryOperations;
     private bool _rejectProceedOperations;
+#pragma warning restore CS0649, IDE0044
 #endif
 
     public async Task Init()
