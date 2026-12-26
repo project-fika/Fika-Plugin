@@ -8,6 +8,7 @@ using Comfort.Common;
 using EFT;
 using EFT.InventoryLogic;
 using EFT.InventoryLogic.Operations;
+using Fika.Core.Main.ObservedClasses.HandsControllers;
 using Fika.Core.Main.Players;
 using Fika.Core.Main.Utils;
 using System;
@@ -285,6 +286,29 @@ public sealed class ObservedInventoryController : Player.PlayerInventoryControll
         return null;
     }
 
+    public override void OutProcess(ItemController executor, Item item, ItemAddress from, ItemAddress to, IInventoryOperation operation, Callback callback)
+    {
+        // Whoever owns this player has already asked their own hands. The hands here only show it and can be behind, and the game's answer to
+        // that is "hands controller can't perform this operation": the backpack stayed on the player on the host and was gone for its
+        // owner. So the hands finish what they are doing, and an operation never fails because of them
+        var hands = _fikaPlayer.HandsController;
+        if (hands != null && _fikaPlayer.HealthController.IsAlive && !hands.CanExecute(operation))
+        {
+            if (hands is ObservedFirearmController firearmController)
+            {
+                firearmController.FastForwardCurrentState();
+            }
+
+            if (!hands.CanExecute(operation) && executor.CheckTransferOwners(item, to, out _))
+            {
+                callback.Succeed();
+                return;
+            }
+        }
+
+        base.OutProcess(executor, item, from, to, operation, callback);
+    }
+
     public override void InProcess(ItemController executor, Item item, ItemAddress to, bool succeed, IInventoryOperation operation, Callback callback)
     {
         if (!succeed)
@@ -305,6 +329,15 @@ public sealed class ObservedInventoryController : Player.PlayerInventoryControll
     {
         var player = _fikaPlayer;
         if (!player.HealthController.IsAlive)
+        {
+            callback.Succeed();
+            return;
+        }
+
+        // The weapon in hands itself is moved (a looting bot swaps its slots, and here it still holds the old one until the proceed
+        // packet). The hands have nothing to play for that: the game logs "not implemented" and succeeds
+        if (operation is not FoldOperation && player.HandsController is ObservedFirearmController firearmController
+            && firearmController.Item is { } heldItem && heldItem.Pointer == item.Pointer)
         {
             callback.Succeed();
             return;
