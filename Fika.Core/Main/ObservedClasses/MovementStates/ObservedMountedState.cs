@@ -151,7 +151,7 @@ public class ObservedMountedState : MovementState
         }
         _playerMountingPointData.TransitionMounting = true;
         _playerMountingPointData.TransitionProgress = 0f;
-        MovementContext.SetAnimatorLeftStanceInOneFrame();
+        _player.ProceduralWeaponAnimation.SetStrategy(MovementContext._mountingStrategy);
         MovementContext.RotationAction = MovementContext.MountingRotationFunction;
         MovementContext.SetPitchSmoothly(PitchLimitX, PitchLimitY);
         _bool_0 = MovementContext.CanUseProp.Value;
