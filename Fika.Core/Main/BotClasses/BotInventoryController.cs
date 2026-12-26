@@ -32,6 +32,12 @@ public sealed class BotInventoryController : BaseInventoryController
             return false;
         }
     }
+    /// <summary>
+    /// The game's own code is going on with what its operations did: they run at once, as they do in the game, not a frame later. <br/>
+    /// Set by <see cref="Patches.AI.BotReload_AddAmmoToMagazines_Patch"/>
+    /// </summary>
+    internal static bool RunAtOnce;
+
     private readonly FikaBot _fikaBot;
     private readonly BotInventoryOperationHandlerPool _botInventoryOperationHandlerPool;
 
@@ -90,7 +96,7 @@ public sealed class BotInventoryController : BaseInventoryController
 
     private async Task HandleOperation(EFT.InventoryLogic.Operations.AbstractOperation operation, Callback callback)
     {
-        if (_fikaBot.HealthController.IsAlive)
+        if (!RunAtOnce && _fikaBot.HealthController.IsAlive)
         {
             await Task.Yield();
         }
