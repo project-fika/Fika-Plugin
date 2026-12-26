@@ -183,7 +183,7 @@ public sealed partial class FikaServer : MonoBehaviour, INetEventListener, INatP
         {
             BroadcastReceiveEnabled = true,
             UnconnectedMessagesEnabled = true,
-            UpdateTime = 50,
+            UpdateTime = 15,
             AutoRecycle = true,
             IPv6Enabled = true,
             DisconnectTimeout = FikaPlugin.Instance.Settings.ConnectionTimeout.Value * 1000,

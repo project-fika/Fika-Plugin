@@ -151,7 +151,7 @@ public sealed partial class FikaClient : MonoBehaviour, INetEventListener, IFika
         _netClient = new(this)
         {
             UnconnectedMessagesEnabled = true,
-            UpdateTime = 50,
+            UpdateTime = 15,
             NatPunchEnabled = false,
             AutoRecycle = true,
             IPv6Enabled = true,
