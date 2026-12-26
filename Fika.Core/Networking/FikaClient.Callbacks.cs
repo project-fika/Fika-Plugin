@@ -978,6 +978,7 @@ public sealed partial class FikaClient
             }
         }
         ReadyClients = packet.ReadyPlayers;
+        StartRequested = packet.StartRequested;
         HostReady = packet.HostReady;
         HostLoaded = packet.HostLoaded;
         HostReceivedLocation = packet.HostReceivedLocation;

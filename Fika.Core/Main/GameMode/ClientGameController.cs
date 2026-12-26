@@ -69,22 +69,7 @@ public class ClientGameController : BaseGameController
     {
         await base.WaitForHostToStart();
 
-        GameObject startButton = null;
-        if (FikaBackendUtils.IsHeadlessRequester || FikaPlugin.Instance.Settings.AnyoneCanStartRaid)
-        {
-            startButton = CreateStartButton() ?? throw new NullReferenceException("Start button could not be created!");
-            if (FikaPlugin.Instance.Settings.DevMode.Value)
-            {
-                Logger.LogWarning("DevMode is enabled, skipping wait...");
-                FikaGlobals.DisplayMessage("DevMode enabled, starting automatically...", iconType: EFT.Communications.ENotificationIconType.Note);
-                var fikaClient = Singleton<FikaClient>.Instance ?? throw new NullReferenceException("CreateStartButton::FikaClient was null!");
-                InformationPacket devModePacket = new()
-                {
-                    RequestStart = true
-                };
-                fikaClient.SendData(ref devModePacket, DeliveryMethod.ReliableOrdered);
-            }
-        }
+        var startButton = RaidLobby.OfferStart();
         var client = Singleton<FikaClient>.Instance;
         InformationPacket packet = new();
         client.SendData(ref packet, DeliveryMethod.ReliableOrdered);

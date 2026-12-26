@@ -513,6 +513,26 @@ public sealed partial class FikaServer
         SendGenericPacket(in clientConnected, DeliveryMethod.ReliableOrdered, true);
 
         peer.Tag = profile.Info.MainProfileNickname;
+        peer.ProfileId = profile.ProfileId;
+    }
+
+    private void RemoveVisualProfile(string profileId)
+    {
+        foreach ((var profile, _) in _visualProfiles)
+        {
+            if (profile.ProfileId == profileId)
+            {
+                _visualProfiles.Remove(profile);
+                break;
+            }
+        }
+
+        FikaBackendUtils.AddPartyMembers(_visualProfiles);
+        LoadingProfilePacket packet = new()
+        {
+            Profiles = _visualProfiles
+        };
+        SendData(ref packet, DeliveryMethod.ReliableOrdered);
     }
 
     private void OnBotStatePacketReceived(BotStatePacket packet, NetPeer peer)
@@ -1024,23 +1044,23 @@ public sealed partial class FikaServer
     private void OnInformationPacketReceived(InformationPacket packet, NetPeer peer)
     {
         ReadyClients += packet.ReadyPlayers;
+        if (packet.RequestStart)
+        {
+            StartRequested = true;
+        }
 
         var gameExists = _coopHandler != null && _coopHandler.LocalGameInstance != null;
 
         InformationPacket respondPackage = new()
         {
             RaidStarted = gameExists && FikaGlobals.FikaGame.GameController.RaidStarted,
+            StartRequested = StartRequested,
             ReadyPlayers = ReadyClients,
             HostReady = HostReady,
             HostLoaded = RaidInitialized,
             HostReceivedLocation = LocationReceived,
             AmountOfPeers = _netServer.ConnectedPeersCount + 1
         };
-
-        if (gameExists && packet.RequestStart)
-        {
-            FikaGlobals.FikaGame.GameController.RaidStarted = true;
-        }
 
         if (gameExists && HostReady)
         {

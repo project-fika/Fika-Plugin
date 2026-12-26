@@ -465,24 +465,13 @@ public class HostGameController : BaseGameController, IBotGame
     {
         await base.WaitForHostToStart();
 
-        GameObject startButton = null;
-        if (!FikaBackendUtils.IsHeadless)
-        {
-            startButton = CreateStartButton() ?? throw new NullReferenceException("Start button could not be created!");
-        }
-
-        if (FikaPlugin.Instance.Settings.DevMode.Value)
-        {
-            Logger.LogWarning("DevMode is enabled, skipping wait...");
-            FikaGlobals.DisplayMessage("DevMode enabled, starting automatically...", iconType: EFT.Communications.ENotificationIconType.Note);
-            RaidStarted = true;
-        }
-
-        while (!RaidStarted)
+        var startButton = RaidLobby.OfferStart();
+        while (!_server.StartRequested)
         {
             await Task.Yield();
         }
 
+        RaidStarted = true;
         Logger.LogInfo("Raid has been started...");
 
         if (FikaPlugin.Instance.Settings.UseNATPunching.Value)
@@ -497,6 +486,7 @@ public class HostGameController : BaseGameController, IBotGame
 
         InformationPacket continuePacket = new()
         {
+            StartRequested = true,
             AmountOfPeers = _server.NetServer.ConnectedPeersCount + 1
         };
         _server.SendData(ref continuePacket, DeliveryMethod.ReliableOrdered);

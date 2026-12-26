@@ -423,7 +423,7 @@ public class MainMenuUIScript : MonoBehaviour
                             }
 
                             tarkovApplication._raidSettings = raidSettings;
-                            controller.MatchingProgress.SetStartTime(DateTimeExtensions.Now);
+                            controller.StartSearchingForGame();
 
                             var matching = tarkovApplication.LocalGameMatching(raidSettings.TimeAndWeatherSettings);
                             try

@@ -63,6 +63,7 @@ public sealed partial class FikaClient : MonoBehaviour, INetEventListener, IFika
     public int Ping;
     public int ServerFPS;
     public int ReadyClients;
+    public bool StartRequested;
     public bool HostReady;
     public bool HostLoaded;
     public bool HostReceivedLocation;

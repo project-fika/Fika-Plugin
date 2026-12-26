@@ -37,6 +37,8 @@ public class NetPeer : LiteNetPeer
     /// <remarks>Only applicable if running as a <see cref="FikaServer"/>, and is not reliable</remarks>
     public FikaPlayer Player { get; internal set; }
 
+    internal string ProfileId { get; set; }
+
     /// <summary>
     /// Send data to peer
     /// </summary>

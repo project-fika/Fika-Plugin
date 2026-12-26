@@ -9,6 +9,7 @@ public struct InformationPacket : INetSerializable
 {
     public bool RaidStarted;
     public bool RequestStart;
+    public bool StartRequested;
     public int ReadyPlayers;
     public int AmountOfPeers;
     public bool HostReady;
@@ -23,6 +24,7 @@ public struct InformationPacket : INetSerializable
     {
         RaidStarted = reader.GetBool();
         RequestStart = reader.GetBool();
+        StartRequested = reader.GetBool();
         ReadyPlayers = reader.GetInt();
         AmountOfPeers = reader.GetInt();
         HostReady = reader.GetBool();
@@ -41,6 +43,7 @@ public struct InformationPacket : INetSerializable
     {
         writer.Put(RaidStarted);
         writer.Put(RequestStart);
+        writer.Put(StartRequested);
         writer.Put(ReadyPlayers);
         writer.Put(AmountOfPeers);
         writer.Put(HostReady);

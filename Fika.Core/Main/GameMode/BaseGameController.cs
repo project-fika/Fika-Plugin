@@ -38,7 +38,6 @@ using Fika.Core.Networking.Packets.Generic;
 using Fika.Core.Networking.Packets.Generic.SubPackets;
 using Fika.Core.Networking.Packets.World;
 using JsonType;
-using UnityEngine.Events;
 using static JsonType.LocationSettings;
 using ClientRunddansController = Fika.Core.Main.ClientClasses.ClientRunddansController;
 using ClientTransitController = Fika.Core.Main.ClientClasses.ClientTransitController;
@@ -330,51 +329,10 @@ public abstract class BaseGameController : Il2CppSystem.Object
     public virtual Task WaitForHostToStart()
     {
         Logger.LogInfo("Starting task to wait for host to start the raid.");
-        _abstractGame.SetMatchmakerStatus(LocaleUtils.UI_WAIT_FOR_HOST_START_RAID.Localized());
+        var status = RaidLobby.StartRequested ? LocaleUtils.UI_WAIT_FOR_HOST_INIT : LocaleUtils.UI_WAIT_FOR_HOST_START_RAID;
+        _abstractGame.SetMatchmakerStatus(status.Localized());
 
         return Task.CompletedTask;
-    }
-
-    /// <summary>
-    /// This creates a "custom" Back button so that we can back out if we get stuck
-    /// </summary>
-    /// <returns>The created custom start button <see cref="GameObject"/>, or <see langword="null"/> if the menu UI is not instantiated.</returns>
-    protected GameObject CreateStartButton()
-    {
-        if (MenuUI.Instantiated)
-        {
-            var menuUI = MenuUI.Instance;
-            var backButton = menuUI.MatchmakerTimeHasCome._cancelButton;
-            var customButton = GameObject.Instantiate(backButton.gameObject, backButton.gameObject.transform.parent);
-            customButton.gameObject.name = "FikaStartButton";
-            customButton.gameObject.SetActive(true);
-            var backButtonComponent = customButton.GetComponent<DefaultUIButton>();
-            backButtonComponent.SetHeaderText(LocaleUtils.UI_START_RAID.Localized(), 32);
-            backButtonComponent.SetEnabledTooltip(LocaleUtils.UI_START_RAID_DESCRIPTION.Localized());
-            UnityEvent newEvent = new();
-            newEvent.AddListener(new System.Action(() =>
-            {
-                if (IsServer)
-                {
-                    RaidStarted = true;
-                    return;
-                }
-
-                var fikaClient = Singleton<FikaClient>.Instance ?? throw new NullReferenceException("CreateStartButton::FikaClient was null!");
-                InformationPacket packet = new()
-                {
-                    RequestStart = true
-                };
-                fikaClient.SendData(ref packet, DeliveryMethod.ReliableOrdered);
-            }));
-            backButtonComponent.OnClick = newEvent;
-
-            Singleton<GUISounds>.Instance.PlayUISound(EUISoundType.QuestStarted);
-
-            return customButton;
-        }
-
-        return null;
     }
 
     /// <summary>

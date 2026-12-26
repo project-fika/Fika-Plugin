@@ -121,6 +121,7 @@ public static class NetManagerUtils
             if (isServer)
             {
                 var server = Singleton<FikaServer>.Instance;
+                server.StartRequested = false;
                 server.HostReady = false;
                 server.RaidInitialized = false;
                 server.ReadyClients = 0;
@@ -132,6 +133,7 @@ public static class NetManagerUtils
             }
 
             var client = Singleton<FikaClient>.Instance;
+            client.StartRequested = false;
             client.HostReady = false;
             client.HostLoaded = false;
             client.ReadyClients = 0;

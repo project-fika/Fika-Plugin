@@ -71,6 +71,7 @@ public sealed partial class FikaServer : MonoBehaviour, INetEventListener, INatP
     public int ReadyClients;
     public DateTime TimeSinceLastPeerDisconnected;
     public bool HasHadPeer;
+    public bool StartRequested;
     public bool RaidInitialized;
     public bool HostReady;
     public bool LocationReceived;
@@ -951,12 +952,6 @@ public sealed partial class FikaServer : MonoBehaviour, INetEventListener, INatP
 
     public void OnNetworkReceiveUnconnected(IPEndPoint remoteEndPoint, NetPacketReader reader, UnconnectedMessageType messageType)
     {
-        var started = false;
-        if (_coopHandler != null && _coopHandler.LocalGameInstance != null && FikaGlobals.FikaGame.GameController.RaidStarted)
-        {
-            started = true;
-        }
-
         if (messageType == UnconnectedMessageType.Broadcast)
         {
             _logger.LogInfo("[SERVER] Received discovery request. Send discovery response");
@@ -974,7 +969,7 @@ public sealed partial class FikaServer : MonoBehaviour, INetEventListener, INatP
             if (data == guid)
             {
                 var reconnect = reader.GetBool();
-                resp.Put(started && !reconnect ? "fika.inprogress" : "fika.hello");
+                resp.Put(StartRequested && !reconnect ? "fika.inprogress" : "fika.hello");
                 _netServer.SendUnconnectedMessage(resp.AsReadOnlySpan(), remoteEndPoint);
             }
             else
@@ -997,7 +992,7 @@ public sealed partial class FikaServer : MonoBehaviour, INetEventListener, INatP
 
     public void OnConnectionRequest(ConnectionRequest request)
     {
-        if (_coopHandler != null && _coopHandler.LocalGameInstance != null && FikaGlobals.FikaGame.GameController.RaidStarted)
+        if (StartRequested)
         {
             if (request.Data.GetString() == "fika.reconnect")
             {
@@ -1025,9 +1020,13 @@ public sealed partial class FikaServer : MonoBehaviour, INetEventListener, INatP
 
         if (peer.Tag is string nickname)
         {
-            var disconnectPacket = new ClientDisconnectedPacket(nickname);
+            var disconnectPacket = new ClientDisconnectedPacket(nickname, _cachedConnections.GetValueOrDefault(peer.ProfileId));
             disconnectPacket.Execute();
             SendGenericPacket(in disconnectPacket, DeliveryMethod.ReliableOrdered, true, peer);
+            if (!StartRequested)
+            {
+                RemoveVisualProfile(peer.ProfileId);
+            }
         }
 
         if (peer.Player != null)
