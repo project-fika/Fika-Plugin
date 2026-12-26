@@ -609,9 +609,11 @@ public static class FikaSerializationExtensions
         // Stamina Coeff
         writer.Write(standard);
 
-        foreach ((var part, var healthClass) in health.BodyParts)
+        // The reader goes through the parts in this order. The dictionary has the order it was filled in, which is another one after the
+        // health controller stored it: a teammate of a reconnected player had the health of the wrong parts
+        for (var i = EBodyPart.Head; i <= EBodyPart.RightLeg; i++)
         {
-            var bodyPartInfo = healthClass.Health;
+            var bodyPartInfo = health.BodyParts[i].Health;
             writer.Write(bodyPartInfo.Current <= bodyPartInfo.Minimum);
             writer.Write(bodyPartInfo.Current);
             writer.Write(bodyPartInfo.Maximum);

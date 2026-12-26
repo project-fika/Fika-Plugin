@@ -109,6 +109,9 @@ public class CoopHandler : MonoBehaviour
     private bool _isClient;
     private float _charSyncCounter;
     private bool _requestQuitGame;
+    private int _spawning;
+    // Loading a player's assets can hang, the others must not wait for it forever
+    private float _rejoinWait;
     #endregion
 
     public static bool TryGetCoopHandler(out CoopHandler coopHandler)
@@ -153,6 +156,27 @@ public class CoopHandler : MonoBehaviour
     public bool IsQueued(int netId)
     {
         return _queuedPlayers.Contains(netId);
+    }
+
+    /// <summary>
+    ///     True from the snapshot of the running raid until all of its players have spawned
+    /// </summary>
+    public bool IsRejoining { get; private set; }
+
+    /// <summary>
+    ///     The snapshot of the running raid begins
+    /// </summary>
+    public void BeginRejoin()
+    {
+        IsRejoining = true;
+        _rejoinWait = 0f;
+        // Bots that spawned while this client was connecting are in the snapshot too, as they are now
+        foreach (var netId in _queuedPlayers)
+        {
+            DropPendingPackets(netId);
+        }
+        _queuedPlayers.Clear();
+        _spawnQueue.Clear();
     }
 
     private void DropPendingPackets(int netId)
@@ -237,6 +261,12 @@ public class CoopHandler : MonoBehaviour
             if (_spawnQueue.Count > 0)
             {
                 _ = SpawnPlayer(_spawnQueue.Dequeue());
+            }
+            else if (IsRejoining && Singleton<FikaClient>.Instance.ReconnectDone
+                && (_spawning == 0 || (_rejoinWait += Time.unscaledDeltaTime) > 30f))
+            {
+                IsRejoining = false;
+                Singleton<FikaClient>.Instance.ApplyPendingInventoryPackets();
             }
 
             if (!_isClient)
@@ -341,6 +371,19 @@ public class CoopHandler : MonoBehaviour
 
     private async ValueTask SpawnPlayer(SpawnObject spawnObject)
     {
+        _spawning++;
+        try
+        {
+            await SpawnQueuedPlayer(spawnObject);
+        }
+        finally
+        {
+            _spawning--;
+        }
+    }
+
+    private async ValueTask SpawnQueuedPlayer(SpawnObject spawnObject)
+    {
         if (spawnObject.Profile == null)
         {
             _logger.LogError("SpawnPlayer: Profile was null!");
@@ -404,7 +447,7 @@ public class CoopHandler : MonoBehaviour
 
             DropPendingPackets(spawnObject.NetId);
         }
-        else if (_isClient)
+        else if (_isClient && !IsRejoining)
         {
             Singleton<FikaClient>.Instance.ApplyPendingInventoryPackets(otherPlayer);
         }

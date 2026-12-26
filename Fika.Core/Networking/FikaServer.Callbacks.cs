@@ -775,43 +775,6 @@ public sealed partial class FikaServer
                 SendDataToPeer(ref windowPacket, DeliveryMethod.ReliableOrdered, peer);
             }
 
-            foreach (var player in _coopHandler.Players.Values)
-            {
-                if (player.ProfileId == packet.ProfileId)
-                {
-                    continue;
-                }
-
-                var playerInfoPacket = new PlayerInfoPacket()
-                {
-                    Profile = player.Profile,
-                    ControllerId = player.InventoryController.CurrentId,
-                    FirstOperationId = player.InventoryController.NextOperationId
-                };
-
-                if (player.ActiveHealthController != null)
-                {
-                    playerInfoPacket.HealthByteArray = player.ActiveHealthController.SerializeState();
-                }
-                else if (player is ObservedPlayer observedPlayer)
-                {
-                    playerInfoPacket.HealthByteArray = observedPlayer.NetworkHealthController.Store().SerializeHealthInfo();
-                }
-
-                if (player.HandsController != null)
-                {
-                    playerInfoPacket.ControllerType = HandsControllerTypeConvert.FromController(player.HandsController);
-                    playerInfoPacket.ItemId = player.HandsController.Item.Id;
-                    playerInfoPacket.IsStationary = player.MovementContext.IsStationaryWeaponInHands;
-                }
-
-                var corpseTransforms = SendCharacterPacket.CaptureCorpse(player, out var corpseSettled);
-                var characterPacket = new SendCharacterPacket(playerInfoPacket, player.HealthController.IsAlive,
-                    player.IsAI, player.Position, player.NetId, corpseTransforms, corpseSettled);
-
-                SendGenericPacketToPeer(in characterPacket, DeliveryMethod.ReliableOrdered, peer);
-            }
-
             StashesPacket stashesPacket = new();
             if (gameWorld.BtrController != null)
             {
@@ -893,6 +856,32 @@ public sealed partial class FikaServer
         };
 
         SendDataToPeer(ref response, DeliveryMethod.ReliableOrdered, peer);
+
+        if (string.IsNullOrEmpty(packet.RejoiningProfileId))
+        {
+            return;
+        }
+
+        // What is in the airdrops belongs to the loot too, taken later it would already lack what somebody took out in the meantime
+        SendSyncObjectsToPeer(peer, true);
+
+        // In the same frame as the loot and in the same channel as everything they do afterwards. An item that somebody picks up or
+        // drops between two snapshots would be in both, or in neither, and the packet about it fits only one of them
+        foreach (var player in _coopHandler.Players.Values)
+        {
+            if (player.ProfileId != packet.RejoiningProfileId)
+            {
+                try
+                {
+                    SendCharacterToPeer(player, peer);
+                }
+                catch (Exception ex)
+                {
+                    // The others still have to be sent
+                    _logger.LogError($"Could not send character {player.NetId} to the rejoining player: {ex}");
+                }
+            }
+        }
     }
 
     private void OnInteractableInitPacketReceived(InteractableInitPacket packet, NetPeer peer)

@@ -93,8 +93,14 @@ public sealed partial class FikaClient
     {
         if (_coopHandler.Players.TryGetValue(packet.NetId, out var player) && player is ObservedPlayer observedPlayer)
         {
-            observedPlayer.HealthBar.RemoveAllActiveEffects();
+            // First of all: the states of a restarted game carry earlier times, and all of them are dropped until this is done
             observedPlayer.Snapshotter.Clear();
+            // There are no health bars when the server does not allow name plates
+            if (observedPlayer.HealthBar != null)
+            {
+                observedPlayer.HealthBar.RemoveAllActiveEffects();
+            }
+
             return;
         }
 
@@ -349,6 +355,12 @@ public sealed partial class FikaClient
             return;
         }
 
+        // They come with the loot
+        if (FikaBackendUtils.IsReconnect && !_coopHandler.ShouldSync)
+        {
+            return;
+        }
+
         if (packet.PlayerIds == null)
         {
             return;
@@ -400,6 +412,16 @@ public sealed partial class FikaClient
 
         FikaClientWorld.SyncObjectPackets.AddRange(packet.SyncObjectPackets);
         FikaClientWorld.LootSyncPackets.AddRange(packet.LootSyncStructs);
+        if (_coopHandler.IsRejoining)
+        {
+            foreach (var state in packet.LootSyncStructs)
+            {
+                if (state.Done)
+                {
+                    _heldLootStates[state.Id] = state;
+                }
+            }
+        }
 
         packet.Flush();
     }
@@ -660,7 +682,40 @@ public sealed partial class FikaClient
 
     private void OnSpawnSyncObjectPacketReceived(SpawnSyncObjectPacket packet)
     {
+        // Rejoining: the world is still loading. The tripwires come again when it asks for the state of everything
+        if (FikaBackendUtils.IsReconnect && !_worldReady)
+        {
+            if (packet.ObjectType == EFT.SynchronizableObjects.SynchronizableObjectType.AirDrop)
+            {
+                _earlyAirdrops.Add(packet);
+            }
+            return;
+        }
+
         packet.SubPacket.Execute();
+    }
+
+    private readonly List<SpawnSyncObjectPacket> _earlyAirdrops = [];
+    private bool _worldReady;
+
+    /// <summary>
+    /// The world of a rejoining client is loaded, before it asks for the state of everything
+    /// </summary>
+    internal void SpawnEarlyAirdrops()
+    {
+        _worldReady = true;
+        foreach (var packet in _earlyAirdrops)
+        {
+            try
+            {
+                packet.SubPacket.Execute();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError($"Could not spawn an airdrop crate: {ex}");
+            }
+        }
+        _earlyAirdrops.Clear();
     }
 
     private void OnReconnectPacketReceived(ReconnectPacket packet)
@@ -837,6 +892,13 @@ public sealed partial class FikaClient
         var location = fikaGame?.GameController.Location;
         if (location != null && string.Equals(location.Id, packet.LocationId, StringComparison.OrdinalIgnoreCase))
         {
+            var gameController = (ClientGameController)fikaGame.GameController;
+            // Asked twice. The first loot is already in use and the players behind this one are known
+            if (gameController.HasReceivedLoot && FikaBackendUtils.IsReconnect)
+            {
+                return;
+            }
+
             var reader = new NetDataReader(packet.Data);
             var lootData = reader.GetEFTLootDataDescriptor();
             var lootItems = ItemBinarySerializer.DeserializeLootData(lootData);
@@ -846,8 +908,15 @@ public sealed partial class FikaClient
                 return;
             }
 
-            fikaGame.GameController.LootItems = lootItems;
-            (fikaGame.GameController as ClientGameController).HasReceivedLoot = true;
+            if (FikaBackendUtils.IsReconnect)
+            {
+                _coopHandler.BeginRejoin();
+                // The crates come again with this loot, and what is in them now belongs to it
+                _earlyAirdrops.Clear();
+            }
+
+            gameController.LootItems = lootItems;
+            gameController.HasReceivedLoot = true;
         }
     }
 
@@ -867,6 +936,12 @@ public sealed partial class FikaClient
 
     private void OnSettledLootPacketReceived(SettledLootPacket packet)
     {
+        if (_coopHandler.IsRejoining)
+        {
+            _heldSettledLoot.Add(packet);
+            return;
+        }
+
         if (Singleton<GameWorld>.Instantiated)
         {
             SettledLootSender.Receive(Singleton<GameWorld>.Instance, packet);

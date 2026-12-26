@@ -477,6 +477,7 @@ public sealed class CoopGame : BaseLocalGame<EftGamePlayerOwner>, IFikaGame, ICl
             ProfileId = ProfileId
         };
         var client = Singleton<FikaClient>.Instance;
+        client.SpawnEarlyAirdrops();
         client.SendData(ref reconnectPacket, DeliveryMethod.ReliableOrdered);
 
         do
@@ -489,6 +490,13 @@ public sealed class CoopGame : BaseLocalGame<EftGamePlayerOwner>, IFikaGame, ICl
             NetId = client.NetId
         };
         client.SendData(ref packet, DeliveryMethod.ReliableOrdered, true);
+
+        // The others still count on from the ids of the replaced player, and would give the next round in a chamber another id
+        ResyncInventoryIdPacket idPacket = new(client.NetId)
+        {
+            MongoId = _playerOwner.Player.InventoryController.CurrentId
+        };
+        client.SendData(ref idPacket, DeliveryMethod.ReliableOrdered, true);
     }
 
     private void ConsumeLocationAccessRequirement()
@@ -947,6 +955,9 @@ public sealed class CoopGame : BaseLocalGame<EftGamePlayerOwner>, IFikaGame, ICl
         if (_playerOwner != null)
         {
             _playerOwner.Stop();
+            // Goes to the pool with the player as well: GetComponent on the rebuilt one could find this owner first
+            DestroyImmediate(_playerOwner);
+            _playerOwner = null;
         }
 
         CleanUp();

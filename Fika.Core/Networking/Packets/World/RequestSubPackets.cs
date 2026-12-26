@@ -403,34 +403,7 @@ public static class RequestSubPackets
 #if DEBUG
                         FikaGlobals.LogWarning($"Found {fikaPlayer.Profile.Nickname} that was missing from client, sending...");
 #endif
-                        var playerInfoPacket = new PlayerInfoPacket()
-                        {
-                            Profile = fikaPlayer.Profile,
-                            ControllerId = fikaPlayer.InventoryController.CurrentId,
-                            FirstOperationId = fikaPlayer.InventoryController.NextOperationId
-                        };
-
-                        if (fikaPlayer.ActiveHealthController != null)
-                        {
-                            playerInfoPacket.HealthByteArray = fikaPlayer.ActiveHealthController.SerializeState();
-                        }
-                        else
-                        {
-                            playerInfoPacket.HealthByteArray = fikaPlayer.Profile.Health.SerializeHealthInfo();
-                        }
-
-                        if (fikaPlayer.HandsController != null)
-                        {
-                            playerInfoPacket.ControllerType = HandsControllerTypeConvert.FromController(fikaPlayer.HandsController);
-                            playerInfoPacket.ItemId = fikaPlayer.HandsController.Item.Id;
-                            playerInfoPacket.IsStationary = fikaPlayer.MovementContext.IsStationaryWeaponInHands;
-                        }
-
-                        var corpseTransforms = SendCharacterPacket.CaptureCorpse(fikaPlayer, out var corpseSettled);
-                        var packet = new SendCharacterPacket(playerInfoPacket, fikaPlayer.HealthController.IsAlive,
-                            fikaPlayer.IsAI, fikaPlayer.Transform.position, fikaPlayer.NetId, corpseTransforms, corpseSettled);
-
-                        server.SendGenericPacketToPeer(in packet, DeliveryMethod.ReliableOrdered, peer);
+                        server.SendCharacterToPeer(fikaPlayer, peer);
                     }
                 }
             }

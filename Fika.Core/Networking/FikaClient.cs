@@ -144,6 +144,11 @@ public sealed partial class FikaClient : MonoBehaviour, INetEventListener, IFika
     private DateTime _startTime;
 
     private readonly Dictionary<int, List<InventoryPacket>> _pendingInventoryPackets = [];
+    // Of all players while rejoining. An item can go from one to the other, so they have to be applied in the order they came
+    private readonly List<InventoryPacket> _heldInventoryPackets = [];
+    // Where loot came to rest in the meantime. What was dropped does not exist before the operations are applied
+    private readonly List<SettledLootPacket> _heldSettledLoot = [];
+    private readonly Dictionary<int, EFT.LootSyncPacket> _heldLootStates = [];
     private readonly Dictionary<int, CorpseSyncPacket> _pendingCorpses = [];
     private readonly RestingStates<(byte State, bool IsBroken)> _restingStates = new();
 
@@ -581,9 +586,11 @@ public sealed partial class FikaClient : MonoBehaviour, INetEventListener, IFika
                 break;
             case EPacketType.BTR:
                 ref var data = ref Unsafe.As<byte, ShapshotBTRMessage>(ref MemoryMarshal.GetReference(reader.GetRemainingBytesSpan()));
-                if (BtrController.Instance.BtrView != null)
+                // The host sends it 20 times a second, also while this client still loads and the view has not started yet
+                var btrView = BtrController.Instance?.BtrView;
+                if (btrView != null && btrView._interpolator != null)
                 {
-                    BtrController.Instance.BtrView.SyncViewFromServer(ref data);
+                    btrView.SyncViewFromServer(ref data);
                 }
                 break;
             case EPacketType.VOIP:
@@ -839,21 +846,13 @@ public sealed partial class FikaClient : MonoBehaviour, INetEventListener, IFika
             case EGenericPacketType.InventoryOperation:
                 {
                     var inventory = new InventoryPacket(reader);
-                    if (_coopHandler.Players.TryGetValue(inventory.NetId, out var player))
+                    if (_coopHandler.IsRejoining)
                     {
-                        HandleInventoryPacket(in inventory, player);
+                        _heldInventoryPackets.Add(inventory);
+                        break;
                     }
-                    // The host took the player's snapshot before sending this, so it is applied once the player has spawned
-                    else if (_coopHandler.IsQueued(inventory.NetId))
-                    {
-                        if (!_pendingInventoryPackets.TryGetValue(inventory.NetId, out var pending))
-                        {
-                            pending = [];
-                            _pendingInventoryPackets[inventory.NetId] = pending;
-                        }
 
-                        pending.Add(inventory);
-                    }
+                    HandleOrKeepInventoryPacket(in inventory);
                     break;
                 }
             case EGenericPacketType.OperationCallback:
@@ -1017,6 +1016,45 @@ public sealed partial class FikaClient : MonoBehaviour, INetEventListener, IFika
     }
 
     /// <summary>
+    ///     Apply the inventory operations that arrived while the players of a running raid were spawning
+    /// </summary>
+    public void ApplyPendingInventoryPackets()
+    {
+        foreach (var packet in _heldInventoryPackets)
+        {
+            HandleOrKeepInventoryPacket(in packet);
+        }
+        _heldInventoryPackets.Clear();
+
+        foreach (var packet in _heldSettledLoot)
+        {
+            SettledLootSender.Receive(Singleton<GameWorld>.Instance, packet);
+        }
+        _heldSettledLoot.Clear();
+        FikaClientWorld.LootSyncPackets.AddRange(_heldLootStates.Values);
+        _heldLootStates.Clear();
+    }
+
+    private void HandleOrKeepInventoryPacket(in InventoryPacket packet)
+    {
+        if (_coopHandler.Players.TryGetValue(packet.NetId, out var player))
+        {
+            HandleInventoryPacket(in packet, player);
+        }
+        // The host took the player's snapshot before sending this, so it is applied once the player has spawned
+        else if (_coopHandler.IsQueued(packet.NetId))
+        {
+            if (!_pendingInventoryPackets.TryGetValue(packet.NetId, out var pending))
+            {
+                pending = [];
+                _pendingInventoryPackets[packet.NetId] = pending;
+            }
+
+            pending.Add(packet);
+        }
+    }
+
+    /// <summary>
     ///     Take the newest corpse pose that arrived while a dead player was waiting to spawn
     /// </summary>
     /// <param name="netId">Net id of the player</param>
@@ -1044,7 +1082,7 @@ public sealed partial class FikaClient : MonoBehaviour, INetEventListener, IFika
     /// </summary>
     private void ApplyInteractiveStates()
     {
-        if (_coopHandler == null || (FikaBackendUtils.IsReconnect && !ReconnectDone) || !Singleton<GameWorld>.Instantiated)
+        if (_coopHandler == null || _coopHandler.IsRejoining || !Singleton<GameWorld>.Instantiated)
         {
             return;
         }

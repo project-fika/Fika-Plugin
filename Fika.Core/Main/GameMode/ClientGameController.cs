@@ -266,11 +266,17 @@ public class ClientGameController : BaseGameController
         WorldLootPacket packet = new()
         {
             LocationId = location.Id,
+            RejoiningProfileId = register ? null : _localPlayer.ProfileId,
             Data = []
         };
         do
         {
             client.SendData(ref packet, DeliveryMethod.ReliableOrdered);
+            // All players come with it, so a slow connection must not get it twice
+            for (var i = 0; !register && !HasReceivedLoot && i < 60; i++)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(0.25d));
+            }
             await Task.Delay(TimeSpan.FromSeconds(1));
             if (!HasReceivedLoot && LootItems.Count < 1)
             {

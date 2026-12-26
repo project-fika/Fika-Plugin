@@ -79,6 +79,9 @@ public class FikaClientGameWorld : ClientLocalGameWorld
 
         MainPlayer = null;
         DestroyAllLoot();
+        // It leaves the containers. They get new contents from the host, and an item that is in the old ones as well is then found
+        // there: the operations of the others move that copy, and the real one stays where it was
+        UnregisterLoot();
         // The host's loot fills these again, and document rolls refer to positions in the second one
         _questLootItems.Clear();
         _battlePassDocumentLootItems.Clear();

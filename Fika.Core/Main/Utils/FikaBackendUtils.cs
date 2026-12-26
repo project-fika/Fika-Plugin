@@ -337,25 +337,19 @@ public static class FikaBackendUtils
             GroupPlayers.Add(visualProfile);
         }
 
-        if (TarkovApplication.Exist(out var app))
+        // Somebody (re)joined while we are in the raid: the menu is gone and there is no panel to fill.
+        // Never ask TarkovApplication.Matchmaker here: without a menu the game builds a new one, with an inventory controller of the
+        // menu on the inventory we are playing with. That one then owns all our items, and whatever looks up an item's owner
+        // sends its operation to the backend instead of the host.
+        var menuUI = Singleton<MenuUI>.Instance;
+        if (menuUI == null)
         {
-            var controller = app.Matchmaker;
-            if (controller != null)
-            {
-                var menuUI = Singleton<MenuUI>.Instance;
-                if (menuUI != null)
-                {
-                    var panel = menuUI.MatchmakerTimeHasCome._partyInfoPanel;
-                    panel.Close();
-                    panel.Show(GroupPlayers, Profile, false);
-                    return;
-                }
-                FikaGlobals.LogWarning("AddPartyMembers: MenuUI was null!");
-                return;
-            }
-            FikaGlobals.LogWarning("AddPartyMembers: MatchmakerPlayersController was null!");
+            return;
         }
-        FikaGlobals.LogWarning("AddPartyMembers: TarkovApplication was null!");
+
+        var panel = menuUI.MatchmakerTimeHasCome._partyInfoPanel;
+        panel.Close();
+        panel.Show(GroupPlayers, Profile, false);
     }
 }
 

@@ -507,7 +507,49 @@ public sealed partial class FikaServer : MonoBehaviour, INetEventListener, INatP
     }
 #endif
 
-    public void SendSyncObjectsToPeer(NetPeer peer)
+    /// <summary>
+    /// Sends a player as it is now
+    /// </summary>
+    public void SendCharacterToPeer(FikaPlayer player, NetPeer peer)
+    {
+        var playerInfoPacket = new PlayerInfoPacket()
+        {
+            Profile = player.Profile,
+            ControllerId = player.InventoryController.CurrentId,
+            FirstOperationId = player.InventoryController.NextOperationId
+        };
+
+        if (player.ActiveHealthController != null)
+        {
+            playerInfoPacket.HealthByteArray = player.ActiveHealthController.SerializeState();
+        }
+        else if (player is ObservedPlayer observedPlayer)
+        {
+            playerInfoPacket.HealthByteArray = observedPlayer.NetworkHealthController.Store().SerializeHealthInfo();
+        }
+        else
+        {
+            playerInfoPacket.HealthByteArray = player.Profile.Health.SerializeHealthInfo();
+        }
+
+        if (player.HandsController != null)
+        {
+            playerInfoPacket.ControllerType = HandsControllerTypeConvert.FromController(player.HandsController);
+            // Empty hands have a placeholder item. The receiver reports a missing one and leaves the hands as they are
+            playerInfoPacket.ItemId = player.HandsController.Item?.Id;
+            playerInfoPacket.IsStationary = player.MovementContext.IsStationaryWeaponInHands;
+        }
+
+        var corpseTransforms = SendCharacterPacket.CaptureCorpse(player, out var corpseSettled);
+        var packet = new SendCharacterPacket(playerInfoPacket, player.HealthController.IsAlive, player.IsAI, player.Position,
+            player.NetId, corpseTransforms, corpseSettled);
+
+        SendGenericPacketToPeer(in packet, DeliveryMethod.ReliableOrdered, peer);
+    }
+
+    /// <param name="peer">The peer</param>
+    /// <param name="onlyAirdrops">Only the crates and what is in them</param>
+    public void SendSyncObjectsToPeer(NetPeer peer, bool onlyAirdrops = false)
     {
         var processor = Singleton<GameWorld>.Instance.SynchronizableObjectLogicProcessor;
         if (processor == null)
@@ -517,7 +559,7 @@ public sealed partial class FikaServer : MonoBehaviour, INetEventListener, INatP
 
         foreach (var syncObject in processor.GetSynchronizableObjects())
         {
-            if (syncObject == null || !syncObject.IsActive)
+            if (syncObject == null || !syncObject.IsActive || (onlyAirdrops && syncObject is not AirdropSynchronizableObject))
             {
                 continue;
             }
