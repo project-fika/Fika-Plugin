@@ -106,6 +106,8 @@ public sealed class ObservedFirearmController : FirearmController
         operationFactoryDelegates[typeof(ReloadSingleBarrelOperation).ToIl2Cpp()] = new System.Func<Player.ObjectInHandsOperation>(ThrowPatron2);
         operationFactoryDelegates[typeof(RepairMalfunction).ToIl2Cpp()] = new System.Func<Player.ObjectInHandsOperation>(ThrowPatron3);
         operationFactoryDelegates[typeof(RechamberOperation).ToIl2Cpp()] = new System.Func<Player.ObjectInHandsOperation>(ThrowPatron4);
+        operationFactoryDelegates[typeof(ReloadInternalMagBase).ToIl2Cpp()] = new System.Func<Player.ObjectInHandsOperation>(ReloadInternalMag);
+        operationFactoryDelegates[typeof(ReloadCylinderMagOperation).ToIl2Cpp()] = new System.Func<Player.ObjectInHandsOperation>(ReloadCylinderMag);
         return operationFactoryDelegates;
     }
 
@@ -127,6 +129,18 @@ public sealed class ObservedFirearmController : FirearmController
     private ObjectInHandsOperation ThrowPatron4()
     {
         return new ObservedThrowPatronOperation4(this);
+    }
+
+    private ObjectInHandsOperation ReloadInternalMag()
+    {
+        return Item.MustBoltBeOpennedForInternalReload
+            ? new ObservedReloadOpenBoltOperation(this)
+            : new ObservedReloadInternalMagOperation(this);
+    }
+
+    private ObjectInHandsOperation ReloadCylinderMag()
+    {
+        return new ObservedReloadCylinderMagOperation(this);
     }
 
     private ObjectInHandsOperation Idle1()
@@ -197,15 +211,81 @@ public sealed class ObservedFirearmController : FirearmController
     /// </summary>
     public void FinishOperation()
     {
-        // Round by round reloads only count what the animation loaded, finishing one here would lose the rest
+        // Round by round reloads only count what the animation loaded, finishing one here would lose the rest. They end with
+        // the packet that has the amount, which comes before anything else the weapon does
         if (CurrentOperation is not (Idling or ReloadInternalMagBase))
         {
             FastForwardCurrentState();
         }
     }
 
+    /// <summary>
+    /// The owner finished or aborted a round by round reload
+    /// </summary>
+    /// <param name="amount">Rounds that went into the magazine there, the one for the chamber is not part of it</param>
+    public void EndReloadWithAmmo(int amount)
+    {
+        if (CurrentOperation is not ReloadInternalMagBase reload)
+        {
+            return;
+        }
+
+        amount = Math.Min(amount, reload._ammoPack.AmmoCount);
+        if (reload is ReloadCylinderMagOperation cylinderReload)
+        {
+            amount = Math.Min(amount, cylinderReload._freeCamorasIndexes.Count);
+        }
+        reload.AmmoToLoadIntoMag = amount;
+        base.FastForwardCurrentState();
+    }
+
+    /// <summary>
+    /// The hands change during a round by round reload. The magazine gets nothing until the packet with the amount comes
+    /// </summary>
+    private void InterruptReload(ReloadInternalMagBase reload)
+    {
+        var pack = reload._ammoPack;
+        var magazine = reload._magazine;
+        if (pack == null || magazine == null)
+        {
+            return;
+        }
+
+        var player = _observedPlayer;
+        var weapon = Item;
+        reload.AmmoToLoadIntoMag = 0;
+        if (reload is ReloadCylinderMagOperation cylinderReload)
+        {
+            Il2CppSystem.Collections.Generic.List<int> camoras = new();
+            foreach (var index in cylinderReload._freeCamorasIndexes)
+            {
+                camoras.Add(index);
+            }
+
+            var cylinder = magazine.Cast<CylinderMagazine>();
+            player.InterruptedReload = amount => ReloadCylinderMagOperation.CommitReloadWithAmmo(
+                Math.Min(Math.Min(amount, pack.AmmoCount), camoras.Count), pack, player, cylinder, weapon, camoras);
+            return;
+        }
+
+        if (reload is ReloadInternalMagWithOpenBoltOperation)
+        {
+            player.InterruptedReload = amount => ReloadInternalMagWithOpenBoltOperation.CommitReloadWithAmmo(
+                Math.Min(amount, pack.AmmoCount), pack, player, magazine, weapon);
+            return;
+        }
+
+        player.InterruptedReload = amount => ReloadInternalMagOperation.CommitReloadWithAmmo(
+            Math.Min(amount, pack.AmmoCount), pack, player, magazine, weapon);
+    }
+
     public override void FastForwardCurrentState()
     {
+        if (CurrentOperation is ReloadInternalMagBase reload)
+        {
+            InterruptReload(reload);
+        }
+
         base.FastForwardCurrentState();
         // The shell eject event it waited for does not come any more
         _isThrowingPatron = false;
@@ -899,6 +979,117 @@ public sealed class ObservedFirearmController : FirearmController
         public override void ProcessRemoveOneOffWeapon()
         {
             // Do nothing
+        }
+    }
+
+    // Round by round reloads. The animation here is not in step with the owner's: when he aborts, the abort can come before a round
+    // that is already in over there, and this end would stop one round earlier, load what it counted and ignore the packet with the
+    // amount. So the animation does not end these, only FastForward does: that packet, a change of hands or death
+    private class ObservedReloadInternalMagOperation : Player.FirearmController.ReloadInternalMagOperation
+    {
+        public ObservedReloadInternalMagOperation(IntPtr pointer) : base(pointer)
+        {
+        }
+
+        public ObservedReloadInternalMagOperation(FirearmController controller) : base(ClassInjector.DerivedConstructorPointer<ObservedReloadInternalMagOperation>())
+        {
+            ClassInjector.DerivedConstructorBody(this);
+            ClassInjector.InvokeBaseConstructor<Player.FirearmController.ReloadInternalMagOperation>(this, controller);
+        }
+
+        private bool _ending;
+
+        public override void FastForward()
+        {
+            _ending = true;
+            try
+            {
+                base.FastForward();
+            }
+            finally
+            {
+                _ending = false;
+            }
+        }
+
+        public override void SwitchToIdle()
+        {
+            if (_ending)
+            {
+                base.SwitchToIdle();
+            }
+        }
+    }
+
+    private class ObservedReloadOpenBoltOperation : Player.FirearmController.ReloadInternalMagWithOpenBoltOperation
+    {
+        public ObservedReloadOpenBoltOperation(IntPtr pointer) : base(pointer)
+        {
+        }
+
+        public ObservedReloadOpenBoltOperation(FirearmController controller) : base(ClassInjector.DerivedConstructorPointer<ObservedReloadOpenBoltOperation>())
+        {
+            ClassInjector.DerivedConstructorBody(this);
+            ClassInjector.InvokeBaseConstructor<Player.FirearmController.ReloadInternalMagWithOpenBoltOperation>(this, controller);
+        }
+
+        private bool _ending;
+
+        public override void FastForward()
+        {
+            _ending = true;
+            try
+            {
+                base.FastForward();
+            }
+            finally
+            {
+                _ending = false;
+            }
+        }
+
+        public override void SwitchToIdle()
+        {
+            if (_ending)
+            {
+                base.SwitchToIdle();
+            }
+        }
+    }
+
+    private class ObservedReloadCylinderMagOperation : Player.FirearmController.ReloadCylinderMagOperation
+    {
+        public ObservedReloadCylinderMagOperation(IntPtr pointer) : base(pointer)
+        {
+        }
+
+        public ObservedReloadCylinderMagOperation(FirearmController controller) : base(ClassInjector.DerivedConstructorPointer<ObservedReloadCylinderMagOperation>())
+        {
+            ClassInjector.DerivedConstructorBody(this);
+            ClassInjector.InvokeBaseConstructor<Player.FirearmController.ReloadCylinderMagOperation>(this, controller);
+        }
+
+        private bool _ending;
+
+        public override void FastForward()
+        {
+            _ending = true;
+            try
+            {
+                base.FastForward();
+            }
+            finally
+            {
+                _ending = false;
+            }
+        }
+
+        public override void SwitchToIdle()
+        {
+            if (_ending)
+            {
+                base.SwitchToIdle();
+            }
         }
     }
 

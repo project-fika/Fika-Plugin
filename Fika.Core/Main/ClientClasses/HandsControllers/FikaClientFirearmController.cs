@@ -591,7 +591,7 @@ public class FikaClientFirearmController : Player.FirearmController
     {
         if (_fikaPlayer.HealthController.IsAlive)
         {
-            var packet = new ReloadWithAmmoPacket(EReloadWithAmmoStatus.EndReload);
+            var packet = new ReloadWithAmmoPacket(amount);
             _fikaPlayer.PacketSender.NetworkManager.SendFirearmPacket(in packet, _fikaPlayer.NetId, DeliveryMethod.ReliableOrdered, true);
         }
     }

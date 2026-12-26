@@ -1571,6 +1571,35 @@ public partial class FikaPlayer : LocalPlayer
         Corpse.Ragdoll.ApplyImpulse(LastDamageInfo.HitCollider, LastDamageInfo.Direction, LastDamageInfo.HitPoint, _corpseAppliedForce);
     }
 
+    /// <summary>
+    /// OnDead ends what the hands are doing, but only after this packet is out, and that still moves items: rounds counted by a
+    /// round by round reload go into the magazine. Done before the inventory is serialized, OnDead finds nothing left to end.
+    /// </summary>
+    private void FinishHands()
+    {
+        try
+        {
+            // FastForwardCurrentOperations without its fault: it goes on until the controller stays the same, and throws when a change
+            // of hands that ends here leaves none
+            AbstractHandsController controller;
+            do
+            {
+                controller = HandsController;
+                if (controller == null)
+                {
+                    return;
+                }
+                controller.FastForwardCurrentState();
+            }
+            while (HandsController != controller);
+        }
+        catch (Exception ex)
+        {
+            // The others must hear of the death whatever happens here
+            FikaGlobals.LogError($"Could not finish the hands of {Profile.Nickname} before the corpse packet: {ex}");
+        }
+    }
+
     public void SetupCorpseSyncPacket(SyncHealthPacket packet)
     {
         var num = EFTHardSettings.Instance.HIT_FORCE;
@@ -1584,6 +1613,8 @@ public partial class FikaPlayer : LocalPlayer
                 GenerateDogtagDetails();
             }
         }
+
+        FinishHands();
 
         var inventoryDescriptor = ItemBinarySerializer.SerializeItem(Inventory.Equipment, FikaGlobals.SearchControllerSerializer);
         var corpseSyncPacket = new CorpseSyncPackets()

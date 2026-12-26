@@ -1845,6 +1845,8 @@ public sealed class ObservedPlayer : FikaPlayer
         {
             HandsController.FastForwardCurrentState();
         }
+        // The inventory that replaces this one has those rounds
+        InterruptedReload = null;
 
         var inventory = new InventoryDescriptor()
         {
@@ -2405,6 +2407,12 @@ public sealed class ObservedPlayer : FikaPlayer
             MovementContext.SetBlindFire(0);
         }
     }
+
+    /// <summary>
+    /// Loads the rounds of a round by round reload that ended here before the packet with the amount came: the owner tells that he
+    /// changes hands when he starts to, and still finishes the round he is loading
+    /// </summary>
+    public Action<int> InterruptedReload { get; set; }
 
     /// <summary>
     /// Handles an incoming proceed packet to equip or switch to the appropriate hands controller.

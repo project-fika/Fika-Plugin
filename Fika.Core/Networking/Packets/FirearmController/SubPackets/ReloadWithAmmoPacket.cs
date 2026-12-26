@@ -12,6 +12,11 @@ public readonly struct ReloadWithAmmoPacket : IFirearmPacket
     public readonly ushort AmmoCount;
     public readonly string[] AmmoIds;
 
+    /// <summary>
+    /// How many rounds went into the magazine, sent with <see cref="EReloadWithAmmoStatus.EndReload"/>
+    /// </summary>
+    public readonly ushort LoadedAmount;
+
     public EFirearmPacketType Type => EFirearmPacketType.ReloadWithAmmo;
 
     public ReloadWithAmmoPacket(EReloadWithAmmoStatus status, string[] ammoIds = null)
@@ -19,6 +24,16 @@ public readonly struct ReloadWithAmmoPacket : IFirearmPacket
         Status = status;
         AmmoCount = (ushort)(ammoIds?.Length ?? 0);
         AmmoIds = ammoIds ?? [];
+    }
+
+    /// <summary>
+    /// The end of a reload
+    /// </summary>
+    public ReloadWithAmmoPacket(int loadedAmount)
+    {
+        Status = EReloadWithAmmoStatus.EndReload;
+        LoadedAmount = (ushort)loadedAmount;
+        AmmoIds = [];
     }
 
     public ReloadWithAmmoPacket(NetDataReader reader)
@@ -46,6 +61,10 @@ public readonly struct ReloadWithAmmoPacket : IFirearmPacket
         {
             AmmoCount = 0;
             AmmoIds = [];
+            if (Status == EReloadWithAmmoStatus.EndReload)
+            {
+                LoadedAmount = reader.GetUShort();
+            }
         }
     }
 
@@ -61,17 +80,37 @@ public readonly struct ReloadWithAmmoPacket : IFirearmPacket
                 writer.Put(AmmoIds[i]);
             }
         }
+        else if (Status == EReloadWithAmmoStatus.EndReload)
+        {
+            writer.Put(LoadedAmount);
+        }
     }
 
     public readonly void Execute(FikaPlayer player)
     {
         try
         {
+            if (player is ObservedPlayer observedPlayer)
+            {
+                var interrupted = observedPlayer.InterruptedReload;
+                observedPlayer.InterruptedReload = null;
+                if (Status == EReloadWithAmmoStatus.EndReload && interrupted != null)
+                {
+                    interrupted(LoadedAmount);
+                    return;
+                }
+            }
+
             if (player.HandsController is ObservedFirearmController controller)
             {
                 if (Status == EReloadWithAmmoStatus.AbortReload)
                 {
                     controller.CurrentOperation.SetTriggerPressed(true);
+                }
+
+                if (Status == EReloadWithAmmoStatus.EndReload)
+                {
+                    controller.EndReloadWithAmmo(LoadedAmount);
                 }
 
                 if (Status == EReloadWithAmmoStatus.StartReload && AmmoCount > 0)
