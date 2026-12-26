@@ -1,4 +1,5 @@
-﻿using Fika.Core.Main.ObservedClasses.HandsControllers;
+﻿using EFT.InventoryLogic;
+using Fika.Core.Main.ObservedClasses.HandsControllers;
 using Fika.Core.Main.Players;
 using Fika.Core.Main.Utils;
 
@@ -8,17 +9,26 @@ public readonly struct DryShotPacket : IFirearmPacket
 {
     public readonly int ChamberIndex;
     public readonly bool UnderbarrelShot;
+    public readonly Weapon.EFireMode FireMode;
+    /// <summary>
+    /// Active camora afterwards, -1 without a cylinder
+    /// </summary>
+    public readonly int CamoraIndex;
 
-    public DryShotPacket(int chamberIndex, bool underbarrelShot)
+    public DryShotPacket(int chamberIndex, bool underbarrelShot, Weapon.EFireMode fireMode, int camoraIndex)
     {
         ChamberIndex = chamberIndex;
         UnderbarrelShot = underbarrelShot;
+        FireMode = fireMode;
+        CamoraIndex = camoraIndex;
     }
 
     public DryShotPacket(NetDataReader reader)
     {
         ChamberIndex = reader.GetPackedInt(0, 16);
         UnderbarrelShot = reader.GetBool();
+        FireMode = reader.GetEnum<Weapon.EFireMode>();
+        CamoraIndex = reader.GetSByte();
     }
 
     public readonly void Execute(FikaPlayer player)
@@ -31,7 +41,7 @@ public readonly struct DryShotPacket : IFirearmPacket
 
         if (player.HandsController is ObservedFirearmController controller)
         {
-            controller.HandleObservedDryShot();
+            controller.HandleObservedDryShot(in this);
         }
         else
         {
@@ -43,6 +53,8 @@ public readonly struct DryShotPacket : IFirearmPacket
     {
         writer.PutPackedInt(ChamberIndex, 0, 16);
         writer.Put(UnderbarrelShot);
+        writer.PutEnum(FireMode);
+        writer.Put((sbyte)CamoraIndex);
     }
 
     public EFirearmPacketType Type => EFirearmPacketType.DryShot;

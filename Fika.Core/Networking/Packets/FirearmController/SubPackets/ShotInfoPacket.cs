@@ -1,4 +1,5 @@
 ﻿using EFT;
+using EFT.InventoryLogic;
 using Fika.Core.Main.ObservedClasses.HandsControllers;
 using Fika.Core.Main.Players;
 using Fika.Core.Main.Utils;
@@ -18,10 +19,18 @@ public readonly struct ShotInfoPacket : IFirearmPacket
     public readonly int ChamberIndex;
     public readonly bool UnderbarrelShot;
     public readonly bool SlideOnOverheatReached;
+    /// <summary>
+    /// The mode it was fired in. Bots can be switched without an operation that would tell the others
+    /// </summary>
+    public readonly Weapon.EFireMode FireMode;
+    /// <summary>
+    /// Active camora after the shot, -1 without a cylinder. The fired one is <see cref="ChamberIndex"/>
+    /// </summary>
+    public readonly int CamoraIndex;
 
     public ShotInfoPacket(Vector3 shotPosition, Vector3 shotDirection, MongoID ammoTemplate, float overheat,
         float lastShotOverheat, float lastShotTime, float durability, int chamberIndex, bool underbarrelShot,
-        bool slideOnOverheatReached)
+        bool slideOnOverheatReached, Weapon.EFireMode fireMode, int camoraIndex)
     {
         ShotPosition = shotPosition;
         ShotDirection = shotDirection;
@@ -33,6 +42,8 @@ public readonly struct ShotInfoPacket : IFirearmPacket
         ChamberIndex = chamberIndex;
         UnderbarrelShot = underbarrelShot;
         SlideOnOverheatReached = slideOnOverheatReached;
+        FireMode = fireMode;
+        CamoraIndex = camoraIndex;
     }
 
     public ShotInfoPacket(NetDataReader reader)
@@ -47,6 +58,8 @@ public readonly struct ShotInfoPacket : IFirearmPacket
         ChamberIndex = reader.GetPackedInt(0, 16);
         UnderbarrelShot = reader.GetBool();
         SlideOnOverheatReached = reader.GetBool();
+        FireMode = reader.GetEnum<Weapon.EFireMode>();
+        CamoraIndex = reader.GetSByte();
     }
 
     public readonly void Execute(FikaPlayer player)
@@ -79,6 +92,8 @@ public readonly struct ShotInfoPacket : IFirearmPacket
         writer.PutPackedInt(ChamberIndex, 0, 16);
         writer.Put(UnderbarrelShot);
         writer.Put(SlideOnOverheatReached);
+        writer.PutEnum(FireMode);
+        writer.Put((sbyte)CamoraIndex);
     }
 
     public EFirearmPacketType Type => EFirearmPacketType.ShotInfo;

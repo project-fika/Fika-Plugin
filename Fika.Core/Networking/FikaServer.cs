@@ -1229,7 +1229,7 @@ public sealed partial class FikaServer : MonoBehaviour, INetEventListener, INatP
                 new ReloadBoltActionPacket().Execute(player);
                 break;
             case EFirearmPacketType.RollCylinder:
-                new RollCylinderPacket().Execute(player);
+                new RollCylinderPacket(reader).Execute(player);
                 break;
             case EFirearmPacketType.UnderbarrelSightingRangeUp:
                 new UnderbarrelSightingRangeUpPacket().Execute(player);

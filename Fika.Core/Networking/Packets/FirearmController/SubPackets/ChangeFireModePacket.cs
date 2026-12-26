@@ -26,6 +26,7 @@ public readonly struct ChangeFireModePacket : IFirearmPacket
         {
             controller.FinishOperation();
             controller.ChangeFireMode(FireMode);
+            controller.SyncFireMode(FireMode);
         }
     }
 

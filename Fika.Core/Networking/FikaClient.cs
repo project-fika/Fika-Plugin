@@ -688,7 +688,7 @@ public sealed partial class FikaClient : MonoBehaviour, INetEventListener, IFika
                 new ReloadBoltActionPacket().Execute(player);
                 break;
             case EFirearmPacketType.RollCylinder:
-                new RollCylinderPacket().Execute(player);
+                new RollCylinderPacket(reader).Execute(player);
                 break;
             case EFirearmPacketType.UnderbarrelSightingRangeUp:
                 new UnderbarrelSightingRangeUpPacket().Execute(player);

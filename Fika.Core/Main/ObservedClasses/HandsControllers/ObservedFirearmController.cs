@@ -549,6 +549,7 @@ public sealed class ObservedFirearmController : FirearmController
     public void HandleShotInfoPacket(in ShotInfoPacket packet, InventoryController inventoryController)
     {
         FinishOperation();
+        SyncFireMode(packet.FireMode);
         if (IsRevolver)
         {
             HandleRevolverShot(in packet, inventoryController);
@@ -658,22 +659,138 @@ public sealed class ObservedFirearmController : FirearmController
         }
     }
 
-    public void HandleObservedDryShot()
+    /// <summary>
+    /// Takes over the owner's fire mode. Bot mods set it without an operation, so it comes with every shot
+    /// </summary>
+    public void SyncFireMode(Weapon.EFireMode fireMode)
+    {
+        var component = Item.FireMode;
+        if (component.FireMode == fireMode)
+        {
+            return;
+        }
+
+        component.SetFireMode(fireMode);
+        FirearmsAnimator.SetFireMode(fireMode, true);
+    }
+
+    /// <summary>
+    /// Takes the round out of the camora the owner fired and turns the cylinder to where it is there. Working that out here from
+    /// the fire mode and the hammer goes wrong as soon as one of them differs, and every later reload fills other camoras
+    /// </summary>
+    private void TakeRevolverRound(in ShotInfoPacket packet, Weapon revolver, CylinderMagazine cylinder, InventoryController inventoryController)
+    {
+        if (!HasCamora(cylinder, packet.ChamberIndex) || !HasCamora(cylinder, packet.CamoraIndex))
+        {
+            FikaGlobals.LogWarning($"netId [{_observedPlayer.NetId}] fired camora {packet.ChamberIndex}, the cylinder here has {cylinder.Camoras.Length}");
+            return;
+        }
+
+        var ammo = cylinder.GetAmmoByCamoraIndex(packet.ChamberIndex);
+        if (ammo != null)
+        {
+            var removeOperation = cylinder.RemoveAmmoInCamora(ammo, inventoryController);
+            if (removeOperation.Failed)
+            {
+                FikaGlobals.LogError($"Error removing ammo from cylinderMagazine on netId [{_observedPlayer.NetId}], error: {removeOperation.Error}");
+            }
+            ammo.IsUsed = true;
+            revolver.ShellsInChambers[packet.ChamberIndex] = ammo.AmmoTemplate;
+        }
+        else
+        {
+            FikaGlobals.LogWarning($"Camora {packet.ChamberIndex} that netId [{_observedPlayer.NetId}] fired is empty here");
+        }
+
+        cylinder.SetCurrentCamoraIndex(packet.CamoraIndex);
+        revolver.CylinderHammerClosed = packet.FireMode == Weapon.EFireMode.doubleaction;
+    }
+
+    /// <summary>
+    /// The cylinder here can be another one than the owner's, or there was none over there
+    /// </summary>
+    private static bool HasCamora(CylinderMagazine cylinder, int index)
+    {
+        return index >= 0 && index < cylinder.Camoras.Length;
+    }
+
+    /// <summary>
+    /// Starts the same reload the owner runs: same cylinder position, same camoras in the same order
+    /// </summary>
+    public void StartCylinderReload(in CylinderMagPacket packet)
+    {
+        AmmoPack ammoPack = new(FindAmmoByIds(packet.AmmoIds, packet.AmmoCount).ToIl2CppList());
+        FastForwardCurrentState();
+
+        if (Item.GetCurrentMagazine() is not CylinderMagazine cylinder)
+        {
+            return;
+        }
+
+        // The operation works out the camoras to fill when it starts
+        if (HasCamora(cylinder, packet.CamoraIndex))
+        {
+            cylinder.SetCurrentCamoraIndex(packet.CamoraIndex);
+        }
+        Item.CylinderHammerClosed = packet.HammerClosed;
+        if (packet.QuickReload)
+        {
+            EmptyCylinder(cylinder);
+        }
+
+        CurrentOperation.ReloadCylinderMagazine(ammoPack, null, null);
+        if (packet.Camoras.Length > 0 && CurrentOperation is ReloadCylinderMagOperation reload)
+        {
+            // The owner's list also depends on his mastering, which goes up during the raid
+            Il2CppSystem.Collections.Generic.List<int> camoras = new();
+            foreach (var index in packet.Camoras)
+            {
+                if (HasCamora(cylinder, index))
+                {
+                    camoras.Add(index);
+                }
+            }
+            reload._freeCamorasIndexes = camoras;
+        }
+    }
+
+    /// <summary>
+    /// A quick reload drops the rounds that are left. They come as loot from the owner
+    /// </summary>
+    private void EmptyCylinder(CylinderMagazine cylinder)
+    {
+        for (var i = 0; i < cylinder.Camoras.Length; i++)
+        {
+            var ammo = cylinder.GetAmmoByCamoraIndex(i);
+            if (ammo == null)
+            {
+                continue;
+            }
+
+            var removeOperation = cylinder.RemoveAmmoInCamora(ammo, _observedPlayer.InventoryController);
+            if (removeOperation.Failed)
+            {
+                FikaGlobals.LogError($"Error emptying the cylinder of netId [{_observedPlayer.NetId}], error: {removeOperation.Error}");
+            }
+        }
+    }
+
+    public void HandleObservedDryShot(in DryShotPacket packet)
     {
         FinishOperation();
+        SyncFireMode(packet.FireMode);
 
         if (IsRevolver)
         {
             var revolver = Weapon;
             var cylinderMagazine = (CylinderMagazine)revolver.GetCurrentMagazine();
 
-            revolver.CylinderHammerClosed = revolver.FireMode.FireMode == Weapon.EFireMode.doubleaction;
             FirearmsAnimator.SetCamoraFireIndex(cylinderMagazine.CurrentCamoraIndex);
-            if ((revolver.CylinderHammerClosed && revolver.FireMode.FireMode == Weapon.EFireMode.doubleaction)
-                || (!revolver.CylinderHammerClosed && revolver.FireMode.FireMode == Weapon.EFireMode.single))
+            if (HasCamora(cylinderMagazine, packet.CamoraIndex))
             {
-                cylinderMagazine.DryFireIncrementCamoraIndex();
+                cylinderMagazine.SetCurrentCamoraIndex(packet.CamoraIndex);
             }
+            revolver.CylinderHammerClosed = packet.FireMode == Weapon.EFireMode.doubleaction;
             FirearmsAnimator.SetDoubleAction(Convert.ToSingle(revolver.CylinderHammerClosed));
             FirearmsAnimator.SetCamoraIndex(cylinderMagazine.CurrentCamoraIndex);
 
@@ -703,33 +820,13 @@ public sealed class ObservedFirearmController : FirearmController
 
         SetMalfAndDurability(packet, revolver);
 
-        revolver.CylinderHammerClosed = revolver.FireMode.FireMode == Weapon.EFireMode.doubleaction;
         FirearmsAnimator.SetCamoraFireIndex(cylinderMagazine.CurrentCamoraIndex);
-        var firstIndex = cylinderMagazine.GetCamoraFireOrLoadStartIndex(!revolver.CylinderHammerClosed);
-        var cylinderAmmo = cylinderMagazine.GetFirstAmmo(!revolver.CylinderHammerClosed);
-        if (cylinderAmmo != null)
-        {
-            var removeOperation = cylinderMagazine.RemoveAmmoInCamora(cylinderAmmo, inventoryController);
-            if (removeOperation.Failed)
-            {
-                FikaGlobals.LogError($"Error removing ammo from cylinderMagazine on netId [{_observedPlayer.NetId}], error: {removeOperation.Error}");
-            }
-            inventoryController.CheckChamber(revolver, false);
-            cylinderAmmo.IsUsed = true;
-            revolver.ShellsInChambers[firstIndex] = cylinderAmmo.AmmoTemplate;
-        }
-        if (revolver.CylinderHammerClosed || revolver.FireMode.FireMode != Weapon.EFireMode.doubleaction)
-        {
-            cylinderMagazine.IncrementCamoraIndex(false);
-        }
+        TakeRevolverRound(in packet, revolver, cylinderMagazine, inventoryController);
+        inventoryController.CheckChamber(revolver, false);
         FirearmsAnimator.SetCamoraIndex(cylinderMagazine.CurrentCamoraIndex);
-        if (cylinderMagazine.Count > 0)
-        {
-            revolver.CylinderHammerClosed = revolver.FireMode.FireMode == Weapon.EFireMode.doubleaction;
-        }
         FirearmsAnimator.SetDoubleAction(Convert.ToSingle(revolver.CylinderHammerClosed));
         FirearmsAnimator.SetHammerArmed(!revolver.CylinderHammerClosed);
-        WeaponManager.MoveAmmoFromChamberToShellPort(true, firstIndex);
+        WeaponManager.MoveAmmoFromChamberToShellPort(true, packet.ChamberIndex);
 
         FirearmsAnimator.SetAmmoOnMag(cylinderMagazine.Count);
 

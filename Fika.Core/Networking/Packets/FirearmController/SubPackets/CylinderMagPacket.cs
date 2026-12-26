@@ -1,45 +1,52 @@
-﻿using System;
-using System.Buffers;
-using EFT.InventoryLogic;
+﻿using System.Buffers;
 using Fika.Core.Main.ObservedClasses.HandsControllers;
 using Fika.Core.Main.Players;
-using Fika.Core.Main.Utils;
 
 namespace Fika.Core.Networking.Packets.FirearmController.SubPackets;
 
+/// <summary>
+/// A reload of a cylinder starts. It ends with <see cref="ReloadWithAmmoPacket"/>
+/// </summary>
 public readonly struct CylinderMagPacket : IFirearmPacket
 {
-    public readonly EReloadWithAmmoStatus Status;
     public readonly int CamoraIndex;
-    public readonly bool Changed;
     public readonly bool HammerClosed;
+    /// <summary>
+    /// The rounds that are left are dropped first
+    /// </summary>
+    public readonly bool QuickReload;
+    /// <summary>
+    /// The camoras the owner fills, in that order
+    /// </summary>
+    public readonly byte[] Camoras;
     public readonly ushort AmmoCount;
     public readonly string[] AmmoIds;
 
     public EFirearmPacketType Type => EFirearmPacketType.CylinderMag;
 
-    public CylinderMagPacket(EReloadWithAmmoStatus status, int camoraIndex, bool changed, bool hammerClosed, string[] ammoIds = null)
+    public CylinderMagPacket(int camoraIndex, bool hammerClosed, bool quickReload, byte[] camoras, string[] ammoIds)
     {
-        Status = status;
         CamoraIndex = camoraIndex;
-        Changed = changed;
         HammerClosed = hammerClosed;
-        AmmoCount = (ushort)(ammoIds?.Length ?? 0);
-        AmmoIds = ammoIds ?? [];
+        QuickReload = quickReload;
+        Camoras = camoras;
+        AmmoCount = (ushort)ammoIds.Length;
+        AmmoIds = ammoIds;
     }
 
     public CylinderMagPacket(NetDataReader reader)
     {
-        Changed = reader.GetBool();
-        if (Changed)
+        CamoraIndex = reader.GetByte();
+        HammerClosed = reader.GetBool();
+        QuickReload = reader.GetBool();
+
+        Camoras = new byte[reader.GetByte()];
+        for (var i = 0; i < Camoras.Length; i++)
         {
-            CamoraIndex = reader.GetInt();
-            HammerClosed = reader.GetBool();
+            Camoras[i] = reader.GetByte();
         }
 
-        Status = reader.GetEnum<EReloadWithAmmoStatus>();
         AmmoCount = reader.GetUShort();
-
         if (AmmoCount > 0)
         {
             AmmoIds = ArrayPool<string>.Shared.Rent(AmmoCount);
@@ -54,18 +61,35 @@ public readonly struct CylinderMagPacket : IFirearmPacket
         }
     }
 
-    public readonly void Serialize(NetDataWriter writer)
+    public static byte[] GetCamoras(EFT.Player.FirearmController.ReloadCylinderMagOperation reload)
     {
-        writer.Put(Changed);
-        if (Changed)
+        var indexes = reload?._freeCamorasIndexes;
+        if (indexes == null)
         {
-            writer.Put(CamoraIndex);
-            writer.Put(HammerClosed);
+            return [];
         }
 
-        writer.PutEnum(Status);
-        writer.Put(AmmoCount);
+        var camoras = new byte[indexes.Count];
+        for (var i = 0; i < camoras.Length; i++)
+        {
+            camoras[i] = (byte)indexes[i];
+        }
+        return camoras;
+    }
 
+    public readonly void Serialize(NetDataWriter writer)
+    {
+        writer.Put((byte)CamoraIndex);
+        writer.Put(HammerClosed);
+        writer.Put(QuickReload);
+
+        writer.Put((byte)Camoras.Length);
+        foreach (var index in Camoras)
+        {
+            writer.Put(index);
+        }
+
+        writer.Put(AmmoCount);
         for (var i = 0; i < AmmoCount; i++)
         {
             writer.Put(AmmoIds[i]);
@@ -76,27 +100,9 @@ public readonly struct CylinderMagPacket : IFirearmPacket
     {
         try
         {
-            if (player.HandsController is ObservedFirearmController controller)
+            if (AmmoCount > 0 && player.HandsController is ObservedFirearmController controller)
             {
-                if (Status == EReloadWithAmmoStatus.AbortReload)
-                {
-                    controller.CurrentOperation.SetTriggerPressed(true);
-                }
-
-                if (Status == EReloadWithAmmoStatus.StartReload && AmmoCount > 0)
-                {
-                    var bullets = controller.FindAmmoByIds(AmmoIds, AmmoCount);
-                    AmmoPack ammoPack = new(bullets.ToIl2CppList());
-
-                    controller.FastForwardCurrentState();
-                    controller.CurrentOperation.ReloadCylinderMagazine(ammoPack, null, null);
-                }
-
-                if (Changed && controller.Weapon.GetCurrentMagazine() is CylinderMagazine cylinder)
-                {
-                    cylinder.SetCurrentCamoraIndex(CamoraIndex);
-                    controller.Weapon.CylinderHammerClosed = HammerClosed;
-                }
+                controller.StartCylinderReload(in this);
             }
         }
         finally

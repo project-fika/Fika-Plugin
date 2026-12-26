@@ -1159,7 +1159,8 @@ public static class FikaSerializationExtensions
         float rangeTarget = maxTarget - minTarget;
 
         var normalized = (float)clampedValue / rangeInput;
-        return (int)(minTarget + (normalized * rangeTarget));
+        // The writer rounds down, doing that again here gives one less than what was written
+        return minTarget + Mathf.RoundToInt(normalized * rangeTarget);
     }
 
     /// <summary>

@@ -227,7 +227,8 @@ public class FikaClientFirearmController : Player.FirearmController
     public override bool ChangeFireMode(Weapon.EFireMode fireMode)
     {
         var flag = base.ChangeFireMode(fireMode);
-        if (flag && _fikaPlayer.PacketSender != null)
+        // It also says true when the running operation does not allow it and nothing changed
+        if (flag && _fikaPlayer.PacketSender != null && Item.FireMode.FireMode == fireMode)
         {
             var packet = new ChangeFireModePacket(fireMode);
             _fikaPlayer.PacketSender.NetworkManager.SendFirearmPacket(in packet, _fikaPlayer.NetId, DeliveryMethod.ReliableOrdered, true);
@@ -284,7 +285,7 @@ public class FikaClientFirearmController : Player.FirearmController
     public override void DryShot(int chamberIndex = 0, bool underbarrelShot = false)
     {
         base.DryShot(chamberIndex, underbarrelShot);
-        var packet = new DryShotPacket(chamberIndex, underbarrelShot);
+        var packet = new DryShotPacket(chamberIndex, underbarrelShot, Item.FireMode.FireMode, CamoraIndex);
         _fikaPlayer.PacketSender.NetworkManager.SendFirearmPacket(in packet, _fikaPlayer.NetId, DeliveryMethod.ReliableOrdered, true);
     }
 
@@ -297,6 +298,17 @@ public class FikaClientFirearmController : Player.FirearmController
             _fikaPlayer.PacketSender.NetworkManager.SendFirearmPacket(in packet, _fikaPlayer.NetId, DeliveryMethod.ReliableOrdered, true);
         }
         return flag;
+    }
+
+    /// <summary>
+    /// Active camora of the weapon, -1 when it has no cylinder
+    /// </summary>
+    private int CamoraIndex
+    {
+        get
+        {
+            return Item.GetCurrentMagazine() is CylinderMagazine cylinder ? cylinder.CurrentCamoraIndex : -1;
+        }
     }
 
     internal void SendShotInfo(IWeapon weapon, Ammo ammo, Vector3 shotPosition, Vector3 shotDirection, Vector3 fireportPosition, int chamberIndex, float overheat)
@@ -328,7 +340,7 @@ public class FikaClientFirearmController : Player.FirearmController
             var isLauncherActive = Weapon.IsUnderBarrelDeviceActive || _isGrenadeLauncher;
             var packet = new ShotInfoPacket(shotPosition, shotDirection, ammoTemplateId, overheat,
                 malfState.LastShotOverheat, malfState.LastShotTime, Weapon.Repairable.Durability, chamberIndex,
-                isLauncherActive, malfState.SlideOnOverheatReached);
+                isLauncherActive, malfState.SlideOnOverheatReached, Weapon.FireMode.FireMode, CamoraIndex);
             netManager.SendFirearmPacket(in packet, netId, DeliveryMethod.ReliableOrdered, true);
         }
 
@@ -371,11 +383,12 @@ public class FikaClientFirearmController : Player.FirearmController
         {
             return;
         }
-        if (CanStartReload())
+        // A bot can ask for the gun it just put away
+        if (Item.GetCurrentMagazine() is CylinderMagazine cylinder && CanStartReload())
         {
             _player.ResetGestureInHands();
             ReloadCylinderMagazineHandler handler = new(_fikaPlayer, this, quickReload, ammoPack.GetReloadingAmmoIds(),
-            [], (CylinderMagazine)Item.GetCurrentMagazine());
+            [], cylinder);
             Weapon.GetShellsIndexes((handler.ShellsIndexes).ToIl2CppList());
             CurrentOperation.ReloadCylinderMagazine(ammoPack, callback, new System.Action<Comfort.Common.IResult>(handler.Process), handler.QuickReload);
             return;
@@ -802,9 +815,10 @@ public class FikaClientFirearmController : Player.FirearmController
         {
             if (_fikaPlayer.HealthController.IsAlive)
             {
-                var packet = new CylinderMagPacket(EReloadWithAmmoStatus.StartReload,
-                    _cylinderMagazine.CurrentCamoraIndex, true,
-                    _coopClientFirearmController.Item.CylinderHammerClosed, _ammoIds);
+                // The operation has just started
+                var reload = _coopClientFirearmController.CurrentOperation as Player.FirearmController.ReloadCylinderMagOperation;
+                var packet = new CylinderMagPacket(_cylinderMagazine.CurrentCamoraIndex,
+                    _coopClientFirearmController.Item.CylinderHammerClosed, QuickReload, CylinderMagPacket.GetCamoras(reload), _ammoIds);
                 _fikaPlayer.PacketSender.NetworkManager.SendFirearmPacket(in packet, _fikaPlayer.NetId, DeliveryMethod.ReliableOrdered, true);
             }
         }
