@@ -273,8 +273,7 @@ public static class FikaBackendUtils
                 Info = new()
                 {
                     Level = info.Level,
-                    PrestigeLevel = info.SelectedPrestigeLevel,
-                    PrestigeGameMode = info.SelectedPrestigeGameMode,
+                    PrestigeLevel = info.PrestigeLevel,
                     MemberCategory = info.MemberCategory,
                     SelectedMemberCategory = info.SelectedMemberCategory,
                     Nickname = profile.GetCorrectedNickname(),
