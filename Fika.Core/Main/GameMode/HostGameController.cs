@@ -514,7 +514,9 @@ public class HostGameController : BaseGameController, IBotGame
         do
         {
             await Task.Delay(100);
-            _abstractGame.SetMatchmakerStatus(LocaleUtils.UI_WAIT_FOR_OTHER_PLAYERS.Localized(), (float)_coopHandler.AmountOfHumans / expectedPlayers);
+            // Nobody waits for somebody who has left in the meantime
+            expectedPlayers = Math.Min(expectedPlayers, FikaBackendUtils.IsHeadless ? _server.PlayerAmount - 1 : _server.PlayerAmount);
+            _abstractGame.SetMatchmakerStatus(LocaleUtils.UI_WAIT_FOR_OTHER_PLAYERS.Localized(), _coopHandler.AmountOfHumans / Math.Max(expectedPlayers, 1f));
         } while (_coopHandler.AmountOfHumans < expectedPlayers);
 
         InformationPacket packet = new()
@@ -536,6 +538,7 @@ public class HostGameController : BaseGameController, IBotGame
         do
         {
             await Task.Delay(100);
+            expectedPlayers = Math.Min(expectedPlayers, _server.PlayerAmount);
             _abstractGame.SetMatchmakerStatus(LocaleUtils.UI_WAIT_FOR_OTHER_PLAYERS.Localized(), (float)_server.ReadyClients / expectedPlayers);
         } while (_server.ReadyClients < expectedPlayers);
 

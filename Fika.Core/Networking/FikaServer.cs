@@ -69,6 +69,10 @@ public sealed partial class FikaServer : MonoBehaviour, INetEventListener, INatP
     }
 
     public int ReadyClients;
+    /// <summary>
+    /// The clients that are counted in <see cref="ReadyClients"/>
+    /// </summary>
+    public readonly HashSet<NetPeer> ReadyPeers = [];
     public DateTime TimeSinceLastPeerDisconnected;
     public bool HasHadPeer;
     public bool StartRequested;
@@ -1137,6 +1141,11 @@ public sealed partial class FikaServer : MonoBehaviour, INetEventListener, INatP
         }
 
         PlayerAmount--;
+        if (ReadyPeers.Remove(peer))
+        {
+            ReadyClients--;
+        }
+
         var updateBackendData = new UpdateBackendDataPacket(PlayerAmount);
         SendGenericPacket(in updateBackendData, DeliveryMethod.ReliableOrdered, true);
 
@@ -1182,8 +1191,17 @@ public sealed partial class FikaServer : MonoBehaviour, INetEventListener, INatP
         MainThread.Post(DisconnectHeadless);
     }
 
+    private bool _raidEnded;
+
     private void DisconnectHeadless()
     {
+        // Two players who leave in the same poll are both the last one. The game of the first is already gone for the second
+        if (_raidEnded)
+        {
+            return;
+        }
+        _raidEnded = true;
+
         if (FikaGlobals.FikaGame == null)
         {
             _logger.LogError("Headless is trying to disconnect when there is no FikaGame started, stopping client...");

@@ -100,6 +100,9 @@ public class ClientGameController : BaseGameController
         do
         {
             await Task.Delay(100);
+            // Nobody waits for somebody who has left in the meantime
+            var here = FikaGlobals.NetworkManager.PlayerAmount;
+            expectedPlayers = Math.Min(expectedPlayers, FikaBackendUtils.IsHeadlessGame ? here - 1 : here);
             _abstractGame.SetMatchmakerStatus(LocaleUtils.UI_WAIT_FOR_OTHER_PLAYERS.Localized(), (float)_coopHandler.AmountOfHumans / expectedPlayers);
         } while (_coopHandler.AmountOfHumans < expectedPlayers);
 
@@ -120,6 +123,7 @@ public class ClientGameController : BaseGameController
         do
         {
             await Task.Delay(100);
+            expectedPlayers = Math.Min(expectedPlayers, FikaGlobals.NetworkManager.PlayerAmount);
             _abstractGame.SetMatchmakerStatus(LocaleUtils.UI_WAIT_FOR_OTHER_PLAYERS.Localized(), (float)client.ReadyClients / expectedPlayers);
         } while (client.ReadyClients < expectedPlayers);
 

@@ -125,6 +125,7 @@ public static class NetManagerUtils
                 server.HostReady = false;
                 server.RaidInitialized = false;
                 server.ReadyClients = 0;
+                server.ReadyPeers.Clear();
                 server.LocationReceived = false;
                 server.BattlePassDocuments.Clear();
                 server.BattlePassDocumentOrder.Clear();

@@ -1042,7 +1042,10 @@ public sealed partial class FikaServer
 
     private void OnInformationPacketReceived(InformationPacket packet, NetPeer peer)
     {
-        ReadyClients += packet.ReadyPlayers;
+        if (packet.ReadyPlayers > 0 && ReadyPeers.Add(peer))
+        {
+            ReadyClients++;
+        }
         if (packet.RequestStart)
         {
             StartRequested = true;
