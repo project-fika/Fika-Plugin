@@ -322,7 +322,7 @@ public sealed partial class FikaServer
             LoadingScreenUI.Instance.SetProgress(packet.NetId, packet.Progress);
         }
 
-        SendData(ref packet, DeliveryMethod.Unreliable, peer);
+        SendData(ref packet, LoadingScreenUI.GetDeliveryMethod(packet.Progress), peer);
     }
 
 #if DEBUG

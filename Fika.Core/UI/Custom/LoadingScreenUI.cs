@@ -21,6 +21,7 @@ public class LoadingScreenUI : MonoBehaviour
     public Transform Stack;
 
     private Dictionary<int, LoadingScreenPlayer> _loadingPlayers;
+    private int _sentPercent = -1;
 
     protected void Awake()
     {
@@ -46,6 +47,7 @@ public class LoadingScreenUI : MonoBehaviour
     public void ReInitAfterTransit()
     {
         FikaGlobals.LogInfo("Restarting LoadingScreenUI");
+        _sentPercent = -1;
         var netId = FikaGlobals.NetworkManager.NetId;
         var pmcName = FikaBackendUtils.IsHeadless ? "Headless" : FikaBackendUtils.PMCName;
 
@@ -99,15 +101,33 @@ public class LoadingScreenUI : MonoBehaviour
         return packets;
     }
 
+    private const int FirstFinalStagePercent = 80;
+
+    /// <summary>
+    /// The last stages are reported once each, nothing repeats them if they get lost
+    /// </summary>
+    internal static DeliveryMethod GetDeliveryMethod(float progress)
+    {
+        return Mathf.CeilToInt(progress) >= FirstFinalStagePercent ? DeliveryMethod.ReliableOrdered : DeliveryMethod.Unreliable;
+    }
+
     public void UpdateAndBroadcast(float progress)
     {
+        // The game reports its progress every frame and the screen shows whole percents
+        var percent = Mathf.CeilToInt(progress);
+        if (percent == _sentPercent)
+        {
+            return;
+        }
+        _sentPercent = percent;
+
         var netId = FikaGlobals.NetworkManager.NetId;
         var loadingPacket = new LoadingScreenPacket
         {
             NetId = netId,
             Progress = progress
         };
-        FikaGlobals.NetworkManager.SendData(ref loadingPacket, DeliveryMethod.Unreliable, true);
+        FikaGlobals.NetworkManager.SendData(ref loadingPacket, GetDeliveryMethod(progress), true);
         SetProgress(netId, progress);
     }
 
@@ -162,5 +182,6 @@ public class LoadingScreenUI : MonoBehaviour
         }
 
         _loadingPlayers.Clear();
+        _sentPercent = -1;
     }
 }
