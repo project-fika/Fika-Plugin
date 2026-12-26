@@ -1,11 +1,13 @@
 ﻿using System.Collections.Generic;
 using Comfort.Common;
+using EFT.Airdrop;
 using EFT;
 using EFT.Ballistics;
 using EFT.Interactive;
 using Fika.Core.Networking;
 using Fika.Core.Networking.Packets.Generic.SubPackets;
 using Fika.Core.Networking.Packets.World;
+using Fika.Core.Networking.Snapshotting;
 using System;
 using Il2CppInterop.Runtime.Injection;
 using Fika.Core.Main.Utils;
@@ -28,6 +30,7 @@ public class FikaHostWorld : World
     private GameWorld _gameWorld;
     private List<GrenadeSyncPacket> _grenadeData;
     private bool _hasCriticalData;
+    private Dictionary<IntPtr, AirdropFilter> _airdrops;
 
     public static FikaHostWorld Create(FikaHostGameWorld gameWorld)
     {
@@ -44,6 +47,7 @@ public class FikaHostWorld : World
             LootSyncStructs = new(8)
         };
         hostWorld._grenadeData = new(16);
+        hostWorld._airdrops = [];
         WindowBreaker.OnWindowHitAction += hostWorld.WindowBreaker_OnWindowHitAction;
         return hostWorld;
     }
@@ -84,6 +88,33 @@ public class FikaHostWorld : World
     internal void SetCritical()
     {
         _hasCriticalData = true;
+    }
+
+    /// <summary>
+    /// Queues the state of an airdrop crate if there is something new in it, see <see cref="AirdropFilter"/>
+    /// </summary>
+    internal void AddAirdropState(ServerAirDrop airdrop)
+    {
+        if (!_airdrops.TryGetValue(airdrop.Pointer, out var filter))
+        {
+            filter = new();
+            _airdrops.Add(airdrop.Pointer, filter);
+        }
+
+        var packet = airdrop._offlineSyncPacket;
+        var data = packet.PacketData.AirdropDataPacket;
+        AirdropState state = new(packet.Position, packet.Rotation, (int)data.FallingStage, (int)data.AirdropType, data.UniqueId,
+            data.SignalFire, packet.IsStatic, packet.Outdated);
+        if (!filter.ShouldSend(in state, NetworkTimeSync.NetworkTime, out var stateChanged))
+        {
+            return;
+        }
+
+        WorldPacket.SyncObjectPackets.Add(packet);
+        if (stateChanged || data.FallingStage is EAirdropFallingStage.Landed)
+        {
+            SetCritical();
+        }
     }
 
     protected void FixedUpdate()
