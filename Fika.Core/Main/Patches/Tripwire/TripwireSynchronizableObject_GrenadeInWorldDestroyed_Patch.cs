@@ -17,7 +17,9 @@ internal class TripwireSynchronizableObject_GrenadeInWorldDestroyed_Patch : Modu
     [PatchPrefix]
     public static void Prefix(TripwireSynchronizableObject __instance)
     {
-        if (FikaBackendUtils.IsServer)
+        // The world is released while the raid is torn down, and its grenades are destroyed after that
+        var gameWorld = Singleton<FikaHostGameWorld>.Instance;
+        if (FikaBackendUtils.IsServer && gameWorld != null && gameWorld.FikaHostWorld != null)
         {
             SynchronizableObjectPacket packet = new()
             {
@@ -35,7 +37,7 @@ internal class TripwireSynchronizableObject_GrenadeInWorldDestroyed_Patch : Modu
                 IsActive = true
             };
 
-            var hostWorld = Singleton<FikaHostGameWorld>.Instance.FikaHostWorld;
+            var hostWorld = gameWorld.FikaHostWorld;
             hostWorld.WorldPacket.SyncObjectPackets.Add(packet);
             hostWorld.SetCritical();
         }

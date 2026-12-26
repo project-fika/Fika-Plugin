@@ -1297,6 +1297,13 @@ public partial class FikaPlayer : LocalPlayer
     {
         base.OnPhraseTold(@event, clip, bank, speaker);
 
+        // CoopGame.Stop detaches the sender (DestroyThis nulls NetworkManager) and the player lives on through
+        // the exit fade, where the speaker can still finish a phrase (pain, breathing); nobody is listening then
+        if (PacketSender?.NetworkManager == null)
+        {
+            return;
+        }
+
         if (ActiveHealthController.IsAlive)
         {
             var packet = new PhrasePacket(@event, clip.NetId);
@@ -2155,6 +2162,12 @@ public partial class FikaPlayer : LocalPlayer
 
         public void Handle()
         {
+            // The container is closed by the inventory screen, which the end of the raid closes after the player is gone
+            if (_player == null || Container == null || _player.PacketSender?.NetworkManager == null)
+            {
+                return;
+            }
+
             var packet = new ContainerInteractionPacket(Container.Id, EInteractionType.Close);
             _player.PacketSender.NetworkManager.SendPlayerPacket(in packet, _player.NetId, DeliveryMethod.ReliableOrdered, true);
 

@@ -28,7 +28,14 @@ public class PlayersCollectionExtension_ExceptAI_Patch : ModulePatch
             return true;
         }
 
-        var humanPlayers = FikaGlobals.NetworkManager.CoopHandler.HumanPlayers;
+        // Bot spawns still in flight ask for the humans after the raid was torn down
+        var coopHandler = FikaGlobals.NetworkManager?.CoopHandler;
+        if (coopHandler == null)
+        {
+            return true;
+        }
+
+        var humanPlayers = coopHandler.HumanPlayers;
         Il2CppSystem.Collections.Generic.List<IPlayer> players = new(humanPlayers.Count);
         
         for (var i = 0; i < humanPlayers.Count; i++)

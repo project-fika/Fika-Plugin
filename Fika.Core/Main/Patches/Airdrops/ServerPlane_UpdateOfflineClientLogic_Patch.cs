@@ -23,7 +23,14 @@ public class ServerPlane_UpdateOfflineClientLogic_Patch : ModulePatch
             return;
         }
 
-        var hostWorld = Singleton<FikaHostGameWorld>.Instance.FikaHostWorld;
+        // Released while the raid is torn down
+        var gameWorld = Singleton<FikaHostGameWorld>.Instance;
+        if (gameWorld == null || gameWorld.FikaHostWorld == null)
+        {
+            return;
+        }
+
+        var hostWorld = gameWorld.FikaHostWorld;
         hostWorld.WorldPacket.SyncObjectPackets.Add(__instance._offlineSyncPacket);
         if (__instance._offlineSyncPacket.Outdated)
         {

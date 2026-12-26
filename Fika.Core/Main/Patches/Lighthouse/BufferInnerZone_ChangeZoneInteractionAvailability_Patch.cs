@@ -24,7 +24,8 @@ public class BufferInnerZone_ChangeZoneInteractionAvailability_Patch : ModulePat
             return;
         }
 
-        if (FikaBackendUtils.IsClient)
+        // ClientType is None and the network manager gone once the raid is torn down, the location scenes live on for seconds
+        if (!FikaBackendUtils.IsServer || FikaGlobals.NetworkManager == null)
         {
             return;
         }
