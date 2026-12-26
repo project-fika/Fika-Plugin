@@ -31,6 +31,7 @@ public class FikaHostWorld : World
     private List<GrenadeSyncPacket> _grenadeData;
     private bool _hasCriticalData;
     private Dictionary<IntPtr, AirdropFilter> _airdrops;
+    private Dictionary<IntPtr, (StillFilter Filter, Vector3 Position)> _restingGrenades;
 
     public static FikaHostWorld Create(FikaHostGameWorld gameWorld)
     {
@@ -48,6 +49,7 @@ public class FikaHostWorld : World
         };
         hostWorld._grenadeData = new(16);
         hostWorld._airdrops = [];
+        hostWorld._restingGrenades = [];
         WindowBreaker.OnWindowHitAction += hostWorld.WindowBreaker_OnWindowHitAction;
         return hostWorld;
     }
@@ -117,15 +119,40 @@ public class FikaHostWorld : World
         }
     }
 
+    /// <summary>
+    /// A grenade that came to rest stays in the world until it is gone, a smoke for minutes
+    /// </summary>
+    private void AddGrenadeState(Throwable throwable, double now)
+    {
+        var packet = throwable.GetNetPacket();
+        if (packet.Done)
+        {
+            _restingGrenades.TryGetValue(throwable.Pointer, out var resting);
+            var send = resting.Filter.ShouldSend(packet.Position != resting.Position, now);
+            _restingGrenades[throwable.Pointer] = (resting.Filter, packet.Position);
+            if (!send)
+            {
+                return;
+            }
+        }
+        else
+        {
+            _restingGrenades.Remove(throwable.Pointer);
+        }
+
+        _grenadeData.Add(packet);
+    }
+
     protected void FixedUpdate()
     {
+        var now = NetworkTimeSync.NetworkTime;
         var grenadesCount = _gameWorld.Grenades.Count;
         for (var i = 0; i < grenadesCount; i++)
         {
             var throwable = _gameWorld.Grenades.GetByIndex(i);
             if (throwable.HasNetData)
             {
-                _grenadeData.Add(throwable.GetNetPacket());
+                AddGrenadeState(throwable, now);
             }
         }
 
