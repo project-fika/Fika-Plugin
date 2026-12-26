@@ -539,7 +539,7 @@ public class FikaClientFirearmController : Player.FirearmController
     {
         base.SetInventoryOpened(opened);
 
-        if (_fikaPlayer.PacketSender?.NetworkManager == null)
+        if (_fikaPlayer.SettingInventoryOpened || _fikaPlayer.PacketSender?.NetworkManager == null)
         {
             return;
         }

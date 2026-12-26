@@ -1222,6 +1222,11 @@ public partial class FikaPlayer : LocalPlayer
         }
     }
 
+    /// <summary>
+    /// <see cref="SetInventoryOpened(bool)"/> is running, the hands controller does not send its own packet for it
+    /// </summary>
+    internal bool SettingInventoryOpened { get; private set; }
+
 #if DEBUG
     public override void ShowStringNotification(string message)
     {
@@ -1246,7 +1251,16 @@ public partial class FikaPlayer : LocalPlayer
             return;
         }
 
-        base.SetInventoryOpened(opened);
+        // This also opens it on the hands controller, and so does InventoryChangedPacket on the other end
+        SettingInventoryOpened = true;
+        try
+        {
+            base.SetInventoryOpened(opened);
+        }
+        finally
+        {
+            SettingInventoryOpened = false;
+        }
 
         if (PacketSender?.NetworkManager == null)
         {
