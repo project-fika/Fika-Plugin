@@ -24,13 +24,11 @@ public class ObservedDoorInteractionState : DoorInteractState
         base.Enter(isFromSameState);
     }
 
+    /// <summary>
+    /// Only the packet works the object, see <see cref="Players.ObservedPlayer.ExecuteInteraction"/>. The animation may be interrupted
+    /// here and not where the player is, or the other way round
+    /// </summary>
     public override void ExecuteInteraction()
-    {
-        Door.SetUser(MovementContext._player);
-        Door.Interact(MovementContext.InteractionInfo.Result);
-    }
-
-    public override void ExecuteDoorInteraction(WorldInteractiveObject door, InteractionResult interactionResult, Il2CppSystem.Action callback, Player user)
     {
         // Do nothing
     }

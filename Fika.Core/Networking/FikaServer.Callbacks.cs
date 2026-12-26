@@ -706,11 +706,19 @@ public sealed partial class FikaServer
             List<WorldInteractiveObject.InteractiveObjectStatusInfo> interactivesData = [];
             foreach (var interactiveObject in gameWorld.World._interactableObjectsForNetSync)
             {
-                if ((interactiveObject.DoorState != interactiveObject.InitialDoorState
-                    && interactiveObject.DoorState != EDoorState.Interacting)
+                // One that is moving too: the packet that moved it went out before the client could take it
+                if ((interactiveObject.DoorState != interactiveObject.InitialDoorState && HasSyncState(interactiveObject))
                     || (interactiveObject is Door door && door.IsBroken))
                 {
                     interactivesData.Add(interactiveObject.GetStatusInfo(true));
+                }
+                else if (IsBeingUnlocked(interactiveObject))
+                {
+                    interactivesData.Add(new()
+                    {
+                        NetId = interactiveObject.NetId,
+                        State = (byte)EDoorState.Shut
+                    });
                 }
             }
 

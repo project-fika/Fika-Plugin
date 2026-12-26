@@ -145,6 +145,7 @@ public sealed partial class FikaClient : MonoBehaviour, INetEventListener, IFika
 
     private readonly Dictionary<int, List<InventoryPacket>> _pendingInventoryPackets = [];
     private readonly Dictionary<int, CorpseSyncPacket> _pendingCorpses = [];
+    private readonly RestingStates<(byte State, bool IsBroken)> _restingStates = new();
 
     public async Task Init()
     {
@@ -308,6 +309,7 @@ public sealed partial class FikaClient : MonoBehaviour, INetEventListener, IFika
         RegisterPacket<RallyZoneTriggerPacket>(OnRallyZoneTriggerPacketReceived);
         RegisterPacket<RallyZoneUpdatePacket>(OnRallyZoneUpdatePacketReceived);
         RegisterPacket<TriggerEventPacket>(OnTriggerEventPacketReceived);
+        RegisterPacket<InteractiveStatePacket>(OnInteractiveStatePacketReceived);
 
         RegisterReusable<WorldPacket>(OnWorldPacketReceived);
 
@@ -343,6 +345,8 @@ public sealed partial class FikaClient : MonoBehaviour, INetEventListener, IFika
         {
             ObservedPlayers[i].ManualStateUpdate(networkTime);
         }
+
+        ApplyInteractiveStates();
 
         HandleInventoryOperations();
 
@@ -431,6 +435,15 @@ public sealed partial class FikaClient : MonoBehaviour, INetEventListener, IFika
         _dataWriter.Reset();
         _dataWriter.Put(broadcast);
         _dataWriter.PutEnum(EPacketType.Player);
+
+        if (playerPacket is WorldInteractionPacket interaction)
+        {
+            _restingStates.Touch(interaction.InteractiveId, Time.unscaledTime);
+        }
+        else if (playerPacket is ContainerInteractionPacket container)
+        {
+            _restingStates.Touch(container.InteractiveId, Time.unscaledTime);
+        }
 
         _dataWriter.Put(netId);
         _dataWriter.PutEnum(playerPacket.Type);
@@ -723,10 +736,14 @@ public sealed partial class FikaClient : MonoBehaviour, INetEventListener, IFika
                 new PhrasePacket(reader).Execute(player);
                 break;
             case EPlayerPacketType.WorldInteraction:
-                new WorldInteractionPacket(reader).Execute(player);
+                WorldInteractionPacket interaction = new(reader);
+                _restingStates.Touch(interaction.InteractiveId, Time.unscaledTime);
+                interaction.Execute(player);
                 break;
             case EPlayerPacketType.ContainerInteraction:
-                new ContainerInteractionPacket(reader).Execute();
+                ContainerInteractionPacket container = new(reader);
+                _restingStates.Touch(container.InteractiveId, Time.unscaledTime);
+                container.Execute();
                 break;
             case EPlayerPacketType.Proceed:
                 new ProceedPacket(reader).Execute(player);
@@ -1019,6 +1036,29 @@ public sealed partial class FikaClient : MonoBehaviour, INetEventListener, IFika
         }
 
         _pendingCorpses[data.Id] = data;
+    }
+
+    /// <summary>
+    /// Puts the doors, containers and switches that ended up in another state than on the host into that one. The snapshot and the
+    /// interactions that were kept come first when rejoining
+    /// </summary>
+    private void ApplyInteractiveStates()
+    {
+        if (_coopHandler == null || (FikaBackendUtils.IsReconnect && !ReconnectDone) || !Singleton<GameWorld>.Instantiated)
+        {
+            return;
+        }
+
+        foreach (var (id, state) in _restingStates.TakeDue(Time.unscaledTime))
+        {
+            var interactiveObject = Singleton<GameWorld>.Instance.FindDoor(id);
+            if (interactiveObject == null)
+            {
+                continue;
+            }
+
+            InteractiveStates.Set(interactiveObject, state.State, state.IsBroken);
+        }
     }
 
     /// <summary>

@@ -157,6 +157,7 @@ public sealed partial class FikaServer : MonoBehaviour, INetEventListener, INatP
     private NetDataWriter _dataWriter;
     private ushort _port;
     private CoopHandler _coopHandler;
+    private readonly WorkedObjects<(byte State, bool IsBroken)> _workedObjects = new();
     private ManualLogSource _logger;
     private int _currentNetId;
     private FikaChatUIScript _fikaChat;
@@ -577,6 +578,53 @@ public sealed partial class FikaServer : MonoBehaviour, INetEventListener, INatP
         }
     }
 
+    /// <summary>
+    /// Remember that somebody worked a door, container or switch, everybody gets the state it ends in
+    /// </summary>
+    public void NoteWorkedObject(string interactiveId)
+    {
+        _workedObjects.Touch(interactiveId, Time.unscaledTime);
+    }
+
+    private void SendInteractiveStates()
+    {
+        var now = Time.unscaledTime;
+        if (!_workedObjects.IsDue(now) || !Singleton<GameWorld>.Instantiated)
+        {
+            return;
+        }
+
+        var gameWorld = Singleton<GameWorld>.Instance;
+        _workedObjects.Check(now, (id, abandoned) => InteractiveStates.Get(gameWorld.FindDoor(id), abandoned), (id, state) =>
+        {
+            InteractiveStatePacket packet = new()
+            {
+                Id = id,
+                State = state.State,
+                IsBroken = state.IsBroken
+            };
+            SendData(ref packet, DeliveryMethod.ReliableOrdered);
+        });
+    }
+
+    /// <summary>
+    /// Whether <see cref="WorldInteractiveObject.GetStatusInfo(bool)"/> can be asked. While something moves it gives the state it
+    /// will end in, but some containers of the map are interacting from the start without an interaction, and it throws for those
+    /// </summary>
+    private static bool HasSyncState(WorldInteractiveObject interactiveObject)
+    {
+        return interactiveObject.DoorState != EDoorState.Interacting || interactiveObject._interaction != null;
+    }
+
+    /// <summary>
+    /// A door that is being unlocked: it has no interaction to ask either, and is shut afterwards. A keycard door opens on its own
+    /// </summary>
+    private static bool IsBeingUnlocked(WorldInteractiveObject interactiveObject)
+    {
+        return interactiveObject.DoorState == EDoorState.Interacting && interactiveObject._interaction == null
+            && interactiveObject.InitialDoorState == EDoorState.Locked && interactiveObject is not KeycardDoor;
+    }
+
     public void SendAirdropContainerData(EAirdropType containerType, Item item, int ObjectId)
     {
         _logger.LogInfo($"Sending airdrop details, type: {containerType}, id: {ObjectId}");
@@ -659,6 +707,8 @@ public sealed partial class FikaServer : MonoBehaviour, INetEventListener, INatP
         {
             ObservedPlayers[i].ManualStateUpdate(networkTime);
         }
+
+        SendInteractiveStates();
 
         _statisticsCounter += Time.unscaledDeltaTime;
         if (_statisticsCounter > _sendThreshold)
@@ -789,6 +839,15 @@ public sealed partial class FikaServer : MonoBehaviour, INetEventListener, INatP
 
     public void SendPlayerPacket<T>(in T playerPacket, int netId, DeliveryMethod deliveryMethod, bool broadcast = false, NetPeer peerToIgnore = null) where T : struct, IPlayerPacket
     {
+        if (playerPacket is WorldInteractionPacket interaction)
+        {
+            NoteWorkedObject(interaction.InteractiveId);
+        }
+        else if (playerPacket is ContainerInteractionPacket container)
+        {
+            NoteWorkedObject(container.InteractiveId);
+        }
+
         _dataWriter.Reset();
         _dataWriter.PutEnum(EPacketType.Player);
 
@@ -1259,10 +1318,14 @@ public sealed partial class FikaServer : MonoBehaviour, INetEventListener, INatP
                 new PhrasePacket(reader).Execute(player);
                 break;
             case EPlayerPacketType.WorldInteraction:
-                new WorldInteractionPacket(reader).Execute(player);
+                WorldInteractionPacket interaction = new(reader);
+                NoteWorkedObject(interaction.InteractiveId);
+                interaction.Execute(player);
                 break;
             case EPlayerPacketType.ContainerInteraction:
-                new ContainerInteractionPacket(reader).Execute();
+                ContainerInteractionPacket container = new(reader);
+                NoteWorkedObject(container.InteractiveId);
+                container.Execute();
                 break;
             case EPlayerPacketType.Proceed:
                 new ProceedPacket(reader).Execute(player);

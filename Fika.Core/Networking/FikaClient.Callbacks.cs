@@ -873,6 +873,11 @@ public sealed partial class FikaClient
         }
     }
 
+    private void OnInteractiveStatePacketReceived(InteractiveStatePacket packet)
+    {
+        _restingStates.Receive(packet.Id, (packet.State, packet.IsBroken), Time.unscaledTime);
+    }
+
     private void OnStatisticsPacketReceived(StatisticsPacket packet)
     {
         ServerFPS = packet.ServerFPS;

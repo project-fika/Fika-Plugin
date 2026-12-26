@@ -2324,16 +2324,25 @@ public sealed class ObservedPlayer : FikaPlayer
     }
 
     /// <summary>
-    /// Executes interaction on a world interactive door or object.
+    /// Executes interaction on a world interactive door or object, whatever the animation of this player is doing.
     /// </summary>
     /// <param name="door">The door being operated.</param>
     /// <param name="interactionResult">Interaction parameters.</param>
     public override void ExecuteInteraction(WorldInteractiveObject door, InteractionResult interactionResult)
     {
-        if (door != null)
+        if (door == null)
         {
-            CurrentManagedState.ExecuteDoorInteraction(door, interactionResult, null, this);
+            return;
         }
+
+        // Every other state than the breaching one would only lock the door for it
+        if (interactionResult.InteractionType == EInteractionType.Breach && door is Door breachedDoor)
+        {
+            breachedDoor.KickOpen(MovementContext.TransformPosition, false);
+            return;
+        }
+
+        CurrentManagedState.ExecuteDoorInteraction(door, interactionResult, null, this);
     }
 
     /// <summary>

@@ -33,19 +33,11 @@ public class ObservedBreachDoorState : BreachDoorState
             return;
         }
         _hit = true;
-        if (MovementContext.NextBreachResult)
-        {
-            _door.KickOpen(MovementContext.TransformPosition, false);
-        }
-        else
+        // The packet kicks it open, see ObservedPlayer.ExecuteInteraction
+        if (!MovementContext.NextBreachResult)
         {
             _door.FailBreach(MovementContext.TransformPosition);
         }
         MovementContext.OnBreach();
-    }
-
-    public override void ExecuteDoorInteraction(WorldInteractiveObject interactive, InteractionResult interactionResult, Il2CppSystem.Action callback, Player user)
-    {
-        // Do nothing
     }
 }
