@@ -6,6 +6,7 @@ using EFT;
 using Fika.Core.Main.Players;
 using Fika.Core.Networking;
 using Fika.Core.Networking.Packets.Player;
+using Fika.Core.Networking.Snapshotting;
 using System;
 using Il2CppInterop.Runtime.Injection;
 using Fika.Core.Main.Utils;
@@ -24,6 +25,8 @@ public sealed class BotPacketSender : MonoBehaviour, IPacketSender
     private FikaPlayer _player;
     private bool _sendPackets;
     private int _animHash;
+    private PlayerStateData _lastState;
+    private RestingFilter _restingFilter;
     private bool IsMoving
     {
         get
@@ -76,8 +79,23 @@ public sealed class BotPacketSender : MonoBehaviour, IPacketSender
         }
 
         var state = new PlayerStateData(_player, IsMoving);
-        writer.PutUnmanaged(state);
+        var decision = _restingFilter.Next(state.IsRestingAt(in _lastState), NetworkTimeSync.NetworkTime);
+        if (decision == ERestDecision.Skip)
+        {
+            return false;
+        }
+
+        _lastState = state;
+        writer.PutUnmanaged(decision == ERestDecision.SendResting ? state.AsResting() : state);
         return true;
+    }
+
+    /// <summary>
+    /// A client just created this bot and needs its state at the full rate
+    /// </summary>
+    internal void RestartStateWarmup()
+    {
+        _restingFilter.Restart();
     }
 
     public void DestroyThis()

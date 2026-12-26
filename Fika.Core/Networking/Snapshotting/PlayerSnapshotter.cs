@@ -29,6 +29,15 @@ public sealed class PlayerSnapshotter<T> where T : struct, ISnapshot
     /// <summary> Parallel array of remote timestamps so binary search stays in L1 cache without touching large structs. </summary>
     private readonly double[] _remoteTimes;
 
+    /// <summary> Parallel to <see cref="_remoteTimes"/>: the sender went quiet after this state. </summary>
+    private readonly bool[] _resting;
+
+    /// <summary> Send interval assumed until one was observed (20 Hz). </summary>
+    private const double _defaultTickTime = 0.05d;
+
+    /// <summary> Smoothed time between two states of a moving sender. A state that follows a resting one is blended in over this long. </summary>
+    private double _tickTime = _defaultTickTime;
+
     /// <summary> Clock synchronization manager. </summary>
     private TimeSyncEMA _timeSync;
 
@@ -80,6 +89,7 @@ public sealed class PlayerSnapshotter<T> where T : struct, ISnapshot
         _mask = capacity - 1;
         _buffer = new T[capacity];
         _remoteTimes = new double[capacity];
+        _resting = new bool[capacity];
         _timeSync = new TimeSyncEMA();
         _adaptiveJitterBuffer = new AdaptiveJitterBuffer(baseDelay, maxDelay);
         _maxExtrapolationTime = maxExtrapolationTime;
@@ -140,12 +150,32 @@ public sealed class PlayerSnapshotter<T> where T : struct, ISnapshot
 
             // update the jitter variance
             _adaptiveJitterBuffer.Update(localDelta, remoteDelta);
+
+            // the sender stood still during the gap: keep the resting state up to one tick before this one,
+            // otherwise the blend would cover the whole silence and the first movement would show up as a jump
+            if (!_resting[newestIdx])
+            {
+                // longer gaps are losses, the slowest send rate is 10 Hz
+                if (remoteDelta < 0.15d)
+                {
+                    _tickTime += 0.1d * (remoteDelta - _tickTime);
+                }
+            }
+            else if (remoteDelta > _tickTime * 1.5d)
+            {
+                var holdIdx = _totalAdded & _mask;
+                _buffer[holdIdx] = _buffer[newestIdx];
+                _remoteTimes[holdIdx] = remoteTime - _tickTime;
+                _resting[holdIdx] = true;
+                _totalAdded++;
+            }
         }
 
         // O(1) insertion: direct write to the masked index
         var writeIdx = _totalAdded & _mask;
         _buffer[writeIdx] = snapshot;
         _remoteTimes[writeIdx] = remoteTime;
+        _resting[writeIdx] = snapshot.Resting;
         _lastLocalTime = localTime;
         _totalAdded++;
 
@@ -168,7 +198,8 @@ public sealed class PlayerSnapshotter<T> where T : struct, ISnapshot
         t = 0f;
 
         var count = Math.Min(_totalAdded, _capacity);
-        if (count < 2)
+        // a single resting state is enough to show, a second one may be half a second away
+        if (count == 0 || (count == 1 && !_resting[0]))
         {
             _hasLastRenderTime = false;
             return EBufferState.Stale;
@@ -186,6 +217,15 @@ public sealed class PlayerSnapshotter<T> where T : struct, ISnapshot
 
         var newestIdx = (_totalAdded - 1) & _mask;
         var newestRemoteTime = _remoteTimes[newestIdx];
+
+        // the sender went quiet after the newest state, so it is still the current one
+        if (_resting[newestIdx] && renderTime >= newestRemoteTime)
+        {
+            _lastRenderTime = renderTime;
+            _hasLastRenderTime = true;
+            fromIdx = toIdx = newestIdx;
+            return EBufferState.Interpolating;
+        }
 
         // check if we need to extrapolate before searching
         if (renderTime > newestRemoteTime)
@@ -282,10 +322,12 @@ public sealed class PlayerSnapshotter<T> where T : struct, ISnapshot
     {
         Array.Clear(_buffer, 0, _buffer.Length);
         Array.Clear(_remoteTimes, 0, _remoteTimes.Length);
+        Array.Clear(_resting, 0, _resting.Length);
         _totalAdded = 0;
         _lastLocalTime = 0d;
         _lastRenderTime = 0d;
         _hasLastRenderTime = false;
+        _tickTime = _defaultTickTime;
         _timeSync.Reset();
         _adaptiveJitterBuffer.Reset();
     }

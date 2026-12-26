@@ -546,6 +546,13 @@ public sealed partial class FikaServer
                     {
                         (fikaGame.GameController as HostGameController).IncreaseLoadedPlayers(packet.NetId);
                     }
+
+                    // Reconnecting or late: the bot is already there and may be standing still
+                    if (_coopHandler != null && _coopHandler.Players.TryGetValue(packet.NetId, out var player)
+                        && player is FikaBot bot && bot.BotPacketSender != null)
+                    {
+                        bot.BotPacketSender.RestartStateWarmup();
+                    }
                 }
                 break;
             case BotStatePacket.EStateType.DisposeBot:

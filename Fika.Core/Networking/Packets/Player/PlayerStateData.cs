@@ -27,6 +27,14 @@ public readonly struct PlayerStateSnapshot : ISnapshot
     public readonly double LocalTime { get; }
     /// <summary>40 bytes, offset 16</summary>
     public readonly PlayerStateData Data;
+
+    public readonly bool Resting
+    {
+        get
+        {
+            return Data.Resting;
+        }
+    }
 }
 
 /// <summary>
@@ -271,6 +279,72 @@ public readonly struct PlayerStateData
         {
             return (_boolFlags & (1 << 7)) != 0;
         }
+    }
+
+    // Steps pack to 0, 127 and 255. 128 also unpacks to step 0, so it can carry "no step, and nothing changes until the
+    // next state" without another byte
+    private const byte _restingStep = 128;
+
+    /// <summary>
+    /// The sender goes quiet after this state, see <see cref="RestingFilter"/>
+    /// </summary>
+    public readonly bool Resting
+    {
+        get
+        {
+            return _stepPacked == _restingStep;
+        }
+    }
+
+    private PlayerStateData(in PlayerStateData state, byte stepPacked)
+    {
+        this = state;
+        _stepPacked = stepPacked;
+    }
+
+    public readonly PlayerStateData AsResting()
+    {
+        return new(in this, _restingStep);
+    }
+
+    /// <summary>
+    /// Standing still and the same as <paramref name="sent"/>, up to differences that cannot be seen
+    /// (5 mm, 0.1 degrees of yaw, one step of the packed angles)
+    /// </summary>
+    public readonly bool IsRestingAt(in PlayerStateData sent)
+    {
+        const byte zeroDirection = 128;
+        const float maxOffsetSqr = 0.005f * 0.005f;
+        const float maxYaw = 0.1f;
+
+        if (Step != 0 || _moveDirXPacked != zeroDirection || _moveDirYPacked != zeroDirection || sent.Step != 0
+            || State != sent.State || _boolFlags != sent._boolFlags || _blindfirePacked != sent._blindfirePacked
+            || sent._moveDirXPacked != zeroDirection || sent._moveDirYPacked != zeroDirection)
+        {
+            return false;
+        }
+
+        var x = Position.x - sent.Position.x;
+        var y = Position.y - sent.Position.y;
+        var z = Position.z - sent.Position.z;
+        return (x * x) + (y * y) + (z * z) <= maxOffsetSqr
+            && Math.Abs(_rotYaw - sent._rotYaw) <= maxYaw
+            && Near(_rotPitchPacked, sent._rotPitchPacked, 1)
+            && Near(_headRotYawPacked, sent._headRotYawPacked, 1)
+            && Near(_headRotPitchPacked, sent._headRotPitchPacked, 1)
+            && Near(_velocityDirXPacked, sent._velocityDirXPacked, 1)
+            && Near(_velocityDirYPacked, sent._velocityDirYPacked, 1)
+            && Near(_velocityDirZPacked, sent._velocityDirZPacked, 1)
+            && Near(_tiltPacked, sent._tiltPacked, 128)
+            && Near(_movementSpeedPacked, sent._movementSpeedPacked, 256)
+            && Near(_sprintSpeedPacked, sent._sprintSpeedPacked, 256)
+            && Near(_poseLevelPacked, sent._poseLevelPacked, 128)
+            && Near(_weaponOverlapPacked, sent._weaponOverlapPacked, 256);
+    }
+
+    private static bool Near(int a, int b, int max)
+    {
+        return Math.Abs(a - b) <= max;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

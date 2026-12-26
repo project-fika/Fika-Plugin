@@ -115,3 +115,67 @@ public sealed class AirdropFilter
         return (x * x) + (y * y) + (z * z);
     }
 }
+
+public enum ERestDecision : byte
+{
+    /// <summary>Send as a normal state</summary>
+    Send,
+    /// <summary>Send marked as resting: the receiver holds it until the next state arrives</summary>
+    SendResting,
+    /// <summary>Nothing new, the receiver already holds this state</summary>
+    Skip
+}
+
+/// <summary>
+/// Stops the 20 Hz state stream of a bot that stands still. The resting state is repeated a few times (the stream is
+/// unreliable), then refreshed at <see cref="StillFilter.KeepAlive"/>. The receiving half is in
+/// <see cref="PlayerSnapshotter{T}"/>
+/// </summary>
+public struct RestingFilter
+{
+    /// <summary>Resting states sent back to back before going quiet</summary>
+    public const int Repeats = 3;
+    /// <summary>States a new bot always sends, so the receiver's clock offset settles at the full rate first</summary>
+    public const int WarmupStates = 40;
+
+    private int _states;
+    private int _still;
+    private double _lastSent;
+
+    /// <summary>
+    /// Send every state again for a while: a client just created this bot, 5 km below the map until its first states arrive
+    /// </summary>
+    public void Restart()
+    {
+        _states = 0;
+        _still = 0;
+    }
+
+    /// <param name="unchanged">The state is the same as the last one sent and may be held</param>
+    /// <param name="now">Current time in seconds</param>
+    public ERestDecision Next(bool unchanged, double now)
+    {
+        if (_states < WarmupStates)
+        {
+            _states++;
+            _lastSent = now;
+            return ERestDecision.Send;
+        }
+
+        if (!unchanged)
+        {
+            _still = 0;
+            _lastSent = now;
+            return ERestDecision.Send;
+        }
+
+        if (_still >= Repeats && now - _lastSent < StillFilter.KeepAlive)
+        {
+            return ERestDecision.Skip;
+        }
+
+        _still = Math.Min(_still + 1, Repeats);
+        _lastSent = now;
+        return ERestDecision.SendResting;
+    }
+}
