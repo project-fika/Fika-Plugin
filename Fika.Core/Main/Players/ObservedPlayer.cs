@@ -225,11 +225,6 @@ public sealed class ObservedPlayer : FikaPlayer
     }
 
     /// <summary>
-    /// Timestamp (in seconds) after which Full Body Biped IK (FBBIK) quick mode is reactivated following hit reactions.
-    /// </summary>
-    public float TurnOffFbbikAt;
-
-    /// <summary>
     /// Current interpolated/extrapolated replicated player state snapshot.
     /// </summary>
     internal ObservedState CurrentPlayerState;
@@ -682,12 +677,6 @@ public sealed class ObservedPlayer : FikaPlayer
     {
         // Do nothing
     }
-
-    /*public override void ShotReactions(DamageInfo shot, EBodyPart bodyPart)
-    {
-        TurnOffFbbikAt = Time.time + 0.6f;
-        base.ShotReactions(shot, bodyPart);
-    }*/
 
     /// <summary>
     /// Updates aggressor statistics, triggers weapon skill progression on the damaging player, and checks death status.
@@ -3026,7 +3015,7 @@ public sealed class ObservedPlayer : FikaPlayer
     {
         _fbbik.solver.iterations = (int)Mathf.Clamp(15f / distance, 0f, 2f);
 
-        if (!_fbbik.solver.Quick && Time.time > TurnOffFbbikAt)
+        if (!_fbbik.solver.Quick && Time.time > _turnOffFbbikAt)
         {
             _fbbik.solver.Quick = true;
         }

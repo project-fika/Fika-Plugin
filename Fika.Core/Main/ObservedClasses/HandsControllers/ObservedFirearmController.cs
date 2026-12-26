@@ -586,7 +586,7 @@ public sealed class ObservedFirearmController : FirearmController
         var cylinderMagazine = (CylinderMagazine)revolver.GetCurrentMagazine();
 
         var ammo = (Ammo)Singleton<ItemFactory>.Instance.CreateItem(MongoID.Generate(), packet.AmmoTemplate, null);
-        _observedPlayer.TurnOffFbbikAt = Time.time + 0.6f;
+        _observedPlayer._turnOffFbbikAt = Time.time + 0.6f;
         InitiateShot(Item, ammo, packet.ShotPosition, packet.ShotDirection,
             CurrentFireport.position, packet.ChamberIndex, packet.Overheat);
 
@@ -644,7 +644,7 @@ public sealed class ObservedFirearmController : FirearmController
     private void HandleObservedShot(in ShotInfoPacket packet, InventoryController inventoryController)
     {
         var ammo = (Ammo)Singleton<ItemFactory>.Instance.CreateItem(MongoID.Generate(), packet.AmmoTemplate, null);
-        _observedPlayer.TurnOffFbbikAt = Time.time + 0.6f;
+        _observedPlayer._turnOffFbbikAt = Time.time + 0.6f;
         InitiateShot(Item, ammo, packet.ShotPosition, packet.ShotDirection,
             CurrentFireport.position, packet.ChamberIndex, packet.Overheat);
 
