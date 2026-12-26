@@ -1096,8 +1096,13 @@ public partial class FikaPlayer : LocalPlayer
 
     public override void DropCurrentController(Il2CppSystem.Action callback, bool fastDrop, Item nextControllerItem = null)
     {
-        var packet = new DropPacket(fastDrop);
-        PacketSender.NetworkManager.SendPlayerPacket(in packet, NetId, DeliveryMethod.ReliableOrdered, true);
+        // Only the machine that controls the player tells the others. An observed player puts its hands away locally (entering the BTR),
+        // sent from there it reaches the owner, whose next hands change then never finishes
+        if (this is not ObservedPlayer)
+        {
+            var packet = new DropPacket(fastDrop);
+            PacketSender.NetworkManager.SendPlayerPacket(in packet, NetId, DeliveryMethod.ReliableOrdered, true);
+        }
         base.DropCurrentController(callback, fastDrop, nextControllerItem);
     }
 
