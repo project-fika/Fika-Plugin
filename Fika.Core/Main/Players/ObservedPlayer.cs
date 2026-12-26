@@ -1051,8 +1051,7 @@ public sealed class ObservedPlayer : FikaPlayer
     public override void Proceed(bool withNetwork, Callback<IEmptyHandsController> callback, bool scheduled = true)
     {
         Func<EmptyHandsController> func = new(ProceedEmptyHandsController);
-        new Process<EmptyHandsController, IEmptyHandsController>(this, func, null, false)
-            .Proceed(null, callback, scheduled);
+        ProceedToEmptyHands(new Process<EmptyHandsController, IEmptyHandsController>(this, func, null, false), null, callback, scheduled);
     }
 
     /// <summary>

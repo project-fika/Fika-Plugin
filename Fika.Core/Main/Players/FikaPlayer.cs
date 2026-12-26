@@ -831,7 +831,33 @@ public partial class FikaPlayer : LocalPlayer
         {
             handler.ConfirmCallback = new(handler.SendPacket);
         }
-        handler.Process.Proceed(new System.Action<IResult>(handler.HandleResult), callback, scheduled);
+        ProceedToEmptyHands(handler.Process, new System.Action<IResult>(handler.HandleResult), callback, scheduled);
+    }
+
+    /// <summary>
+    /// For Kaban the game asks whether the new item is his machine gun and reads its id without looking whether there is one: with
+    /// empty hands that throws, and he keeps what he had. This answers the question for him and passes him by the check.
+    /// </summary>
+    protected void ProceedToEmptyHands(Process<EmptyHandsController, IEmptyHandsController> process, Callback begin,
+        Callback<IEmptyHandsController> callback, bool scheduled)
+    {
+        var settings = Profile?.Info?.Settings;
+        if (settings == null || settings.Role != WildSpawnType.bossBoar)
+        {
+            process.Proceed(begin, callback, scheduled);
+            return;
+        }
+
+        MovementContext.PlayerAnimator.EnableBoarPkm(false);
+        settings.Role = WildSpawnType.followerBoar;
+        try
+        {
+            process.Proceed(begin, callback, scheduled);
+        }
+        finally
+        {
+            settings.Role = WildSpawnType.bossBoar;
+        }
     }
 
     public override void Proceed(FoodDrink foodDrink, float amount, Callback<IMedsController> callback, int animationVariant, bool scheduled = true)
