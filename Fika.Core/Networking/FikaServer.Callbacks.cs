@@ -213,32 +213,47 @@ public sealed partial class FikaServer
             CallbackId = packet.CallbackId
         };
 
+        // The client's hands stay Scheduled until this reply arrives, so every path must answer, a throw included.
+        try
+        {
+            CheckProceedRequest(packet, ref response);
+        }
+        catch (Exception exception)
+        {
+            _logger.LogError($"OnProceedRequestPacketReceived: {packet.ProceedType} item {packet.ItemId} from netId {packet.NetId} threw: {exception}");
+            response.Error = $"Host exception: {exception.Message}";
+        }
+
+        SendDataToPeer(ref response, DeliveryMethod.ReliableOrdered, peer);
+    }
+
+    /// <summary>
+    /// Decides a client's hands-change request; leaves <paramref name="response"/>.Error empty to accept it
+    /// </summary>
+    private void CheckProceedRequest(ProceedRequestPacket packet, ref ProceedResponsePacket response)
+    {
 #if DEBUG
         if (_rejectProceedOperations)
         {
             response.Error = "Automatic rejection";
-            SendDataToPeer(ref response, DeliveryMethod.ReliableOrdered, peer);
             return;
         }
 #endif
 
-        if (!CoopHandler.Players.TryGetValue(packet.NetId, out var player))
+        if (!CoopHandler.Players.TryGetValue(packet.NetId, out _))
         {
             response.Error = $"Could not find player with id {packet.NetId}";
-            SendDataToPeer(ref response, DeliveryMethod.ReliableOrdered, peer);
             return;
         }
 
         if (packet.ProceedType is EProceedType.EmptyHands) // always accept empty hands
         {
-            SendDataToPeer(ref response, DeliveryMethod.ReliableOrdered, peer);
             return;
         }
 
         if (!TryFindItemForProceedPacket(packet.ItemId, out var item))
         {
             response.Error = $"Could not find item with id {packet.ItemId}";
-            SendDataToPeer(ref response, DeliveryMethod.ReliableOrdered, peer);
             return;
         }
 
@@ -248,12 +263,8 @@ public sealed partial class FikaServer
             if (result.Failed)
             {
                 response.Error = $"Player cannot equip item with id {packet.ItemId}: {result.Error}";
-                SendDataToPeer(ref response, DeliveryMethod.ReliableOrdered, peer);
-                return;
             }
         }
-
-        SendDataToPeer(ref response, DeliveryMethod.ReliableOrdered, peer);
     }
 
     /// <summary>
@@ -1135,6 +1146,13 @@ public sealed partial class FikaServer
                 ResyncInventoryIdPacket resyncPacket = new(playerToApply.NetId);
                 SendDataToPeer(ref resyncPacket, DeliveryMethod.ReliableOrdered, peer);
             }
+        }
+        else
+        {
+            // The client keeps the item busy until it hears back
+            _logger.LogError($"OnInventoryPacketReceived: no player with netId {packet.NetId}, rejecting operation {packet.CallbackId}");
+            var missingPacket = new OperationCallbackPacket(packet.NetId, packet.CallbackId, EOperationStatus.Failed, $"Host has no player with netId {packet.NetId}");
+            SendGenericPacketToPeer(in missingPacket, DeliveryMethod.ReliableOrdered, peer);
         }
     }
 }
