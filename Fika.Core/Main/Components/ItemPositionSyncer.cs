@@ -85,6 +85,13 @@ public class ItemPositionSyncer : MonoBehaviour
 
     public void FixedUpdate()
     {
+        // Picked up before it came to rest, a pooled magazine keeps this component
+        if (_lootItem == null || _lootItem.ItemOwner == null)
+        {
+            Destroy(this);
+            return;
+        }
+
         if (PhysicsDone)
         {
             NotifyDone();
