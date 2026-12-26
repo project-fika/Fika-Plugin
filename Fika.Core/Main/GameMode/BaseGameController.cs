@@ -578,7 +578,7 @@ public abstract class BaseGameController : Il2CppSystem.Object
         SyncTransitControllers(profileId);
         FikaEventDispatcher.DispatchEvent(new FikaRaidStartedEvent(FikaBackendUtils.IsServer));
 
-        if (FikaGlobals.NetworkManager.AllowVOIP && !FikaBackendUtils.IsHeadless)
+        if (FikaGlobals.NetworkManager.AllowVOIP && !FikaBackendUtils.IsHeadless && DissonanceComms.Instance != null)
         {
             _abstractGame.StartCoroutine((FixVOIPAudioDevice()).ToIl2Cpp());
         }
