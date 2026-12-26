@@ -1,6 +1,7 @@
 ﻿#if UNITY_2018_3_OR_NEWER
 #define UNITY_SOCKET_FIX
 #endif
+using Fika.Core.Main.Utils;
 using System;
 using System.Collections;
 using System.Collections.Concurrent;
@@ -1436,9 +1437,45 @@ public partial class LiteNetManager : IEnumerable<LiteNetPeer>
         while (pendingEvent != null)
         {
             var next = pendingEvent.Next;
-            ProcessEvent(pendingEvent);
+            var emptyData = pendingEvent.DataReader.IsNull;
+            try
+            {
+                ProcessEvent(pendingEvent);
+            }
+            catch (Exception ex)
+            {
+                // The queue was already taken, everything behind this event would be lost
+                LogEventError(ex);
+                if (emptyData)
+                {
+                    RecycleEvent(pendingEvent);
+                }
+                else if (AutoRecycle)
+                {
+                    pendingEvent.DataReader.RecycleInternal();
+                }
+            }
             pendingEvent = next;
         }
+    }
+
+    private string _lastEventError;
+    private long _nextEventErrorLog;
+
+    /// <summary>
+    /// The same error can come with every player state, it is logged every 10 seconds
+    /// </summary>
+    private void LogEventError(Exception ex)
+    {
+        var error = ex.ToString();
+        if (error == _lastEventError && Environment.TickCount64 < _nextEventErrorLog)
+        {
+            return;
+        }
+
+        _lastEventError = error;
+        _nextEventErrorLog = Environment.TickCount64 + 10000;
+        FikaGlobals.LogError($"Dropped a network event: {error}");
     }
 
     /// <summary>
