@@ -1410,16 +1410,20 @@ public partial class FikaPlayer : LocalPlayer
     {
         if (!FikaGlobals.BlockedInteractions.Contains(interaction))
         {
+            _interactionReset.OnSent();
             var packet = new InteractionPacket(interaction);
             PacketSender.NetworkManager.SendPlayerPacket(in packet, NetId, DeliveryMethod.ReliableOrdered, true);
         }
     }
     
+    private InteractionResetFilter _interactionReset;
+
     public override void ResetGestureInHands()
     {
+        var wasPlaying = PlayerAnimator.AnimatedInteractions.IsInteractionPlaying;
         base.ResetGestureInHands();
 
-        if (this is ObservedPlayer || PacketSender?.NetworkManager == null)
+        if (!_interactionReset.OnReset(wasPlaying) || PacketSender?.NetworkManager == null)
         {
             return;
         }

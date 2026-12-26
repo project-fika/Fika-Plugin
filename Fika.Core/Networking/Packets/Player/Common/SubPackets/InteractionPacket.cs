@@ -20,6 +20,13 @@ public readonly struct InteractionPacket : IPlayerPacket
 
     public readonly void Execute(FikaPlayer player)
     {
+        // No interactions model of the game knows None, SetInteractInHands(None) stops nothing
+        if (Interaction == EInteraction.None)
+        {
+            player.ResetGestureInHands();
+            return;
+        }
+
         player.SetInteractInHands(Interaction);
     }
 
