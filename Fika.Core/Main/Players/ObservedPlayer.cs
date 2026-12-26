@@ -470,6 +470,8 @@ public sealed class ObservedPlayer : FikaPlayer
         if (voipState == EVoipState.Available)
         {
             FikaGlobals.LogInfo($"Initializing VOIP for {Profile.Nickname}");
+            // The game sets this to the player number, but Fika players join the voice chat with their profile ID
+            VoipID = ProfileId;
             SetupVoiceBroadcastTrigger();
             DissonanceComms = DissonanceComms.Instance;
             if (DissonanceComms != null)
