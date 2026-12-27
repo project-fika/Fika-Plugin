@@ -133,6 +133,7 @@ public class FikaHostTransitController : LocalTransitController
         if (player.IsYourPlayer)
         {
             Cancel(player);
+            HideTransitInteractionNotification();
             return;
         }
 
