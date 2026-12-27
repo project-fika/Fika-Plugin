@@ -133,6 +133,7 @@ public sealed class ClientSharedQuestController : ClientQuestController
 
     public override void OnConditionValueChanged(Quest conditional, EQuestStatus status, Condition condition, bool notify = true)
     {
+        var wasCompleted = conditional.CompletedConditions.Contains(condition);
         base.OnConditionValueChanged(conditional, status, condition, notify);
         if (!_canSendAndReceive)
         {
@@ -141,7 +142,10 @@ public sealed class ClientSharedQuestController : ClientQuestController
 
         if (_relaySource != null)
         {
-            NotifyRelayed(conditional);
+            if (!wasCompleted)
+            {
+                NotifyRelayed(conditional);
+            }
             return;
         }
 
