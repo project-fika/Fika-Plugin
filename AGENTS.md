@@ -1,5 +1,7 @@
 # Fika Modding & Networking Guide for AI Agents
 
+When **contributing to Fika-Plugin itself**, read **[.github/CONTRIBUTING.md](.github/CONTRIBUTING.md)** first for code formatting rules, the AI contribution policy, and pull request guidelines.
+
 When writing or reviewing **external Fika-compatible mods** against `Fika.Core.dll` for SPT 5.0 (IL2CPP), read the full skill reference before writing any networking or inventory code:
 
 - **[.agents/skills/fika-modding/SKILL.md](.agents/skills/fika-modding/SKILL.md)** — Complete, self-contained Fika networking & modding reference (can also be copied directly into external mod repos as an Agent Skill).

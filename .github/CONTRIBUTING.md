@@ -83,10 +83,13 @@ playerTraverse.Field("_sprintVaultAudioController").SetValue(null);
 playerTraverse.Field("_climbAudioController").SetValue(null);
 ```
 
+### Pull Request Size & Major Changes
+
+We do not want massive pull requests that make major changes all at once. Before starting work on large refactors, new systems, or sweeping changes, please reach out and discuss your ideas with us first so we can align on the approach and keep reviews manageable.
+
 ### AI-Generated Code Policy
 
-We do not allow AI-generated code in contributions. We reserve the right to reject any submissions we suspect to be AI-generated.
-The only exception is using AI to generate comments or documentation for code you write yourself.
+AI-assisted contributions are allowed, but they are not encouraged for first-time contributors. If you use AI tools, you are still responsible for understanding, reviewing, and testing your changes—and we reserve the right to reject submissions that do not meet our quality standards.
 
 ### Ownership of Contributions
 
