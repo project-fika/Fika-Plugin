@@ -23,7 +23,7 @@ public sealed class ObservedEffectSync
     /// <summary>
     ///     Check whether observers can apply a health sync packet
     /// </summary>
-    /// <param name="packet">Packet the local health controller is about to send</param>
+    /// <param name="packet">Packet the local health controller or network health controller is about to send</param>
     /// <returns>False for an effect observers have no class for, and for every later packet about that effect</returns>
     public bool CanSend(SyncHealthPacket packet)
     {
@@ -31,7 +31,9 @@ public sealed class ObservedEffectSync
         switch (packet.SyncType)
         {
             case ESyncType.AddEffect:
-                if (_networkEffects.Contains(HealthHelper.EffectTypeCode.Resolve(data.AddEffect.Type)))
+                var effectName = HealthHelper.EffectTypeCode.Resolve(data.AddEffect.Type);
+                if (_networkEffects.Contains(effectName)
+                      || HealthHelper.EffectActivator<NetworkHealthController>._constructors.ContainsKey(effectName))
                 {
                     return true;
                 }
