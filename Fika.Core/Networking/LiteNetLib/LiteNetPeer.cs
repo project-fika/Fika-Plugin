@@ -455,11 +455,11 @@ public class LiteNetPeer : IPEndPoint
         //Make Connected
         _connectionState = ConnectionState.Connected;
 
-        //Send
-        NetManager.SendRaw(_connectAcceptPacket, this);
-
         NetDebug.Write(NetLogLevel.Trace, $"[CC] ConnectId: {_connectTime}");
     }
+
+    internal void SendConnectAccept() =>
+            NetManager.SendRaw(_connectAcceptPacket, this);
 
     //Reject
     internal void Reject(NetConnectRequestPacket requestData, ReadOnlySpan<byte> data)
@@ -1092,7 +1092,7 @@ public class LiteNetPeer : IPEndPoint
                 if (connRequest.ConnectionTime == _connectTime)
                 {
                     //just reply accept
-                    NetManager.SendRaw(_connectAcceptPacket, this);
+                    SendConnectAccept();
                 }
                 //New connect request
                 else if (connRequest.ConnectionTime > _connectTime)
