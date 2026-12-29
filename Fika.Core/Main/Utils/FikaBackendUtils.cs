@@ -337,25 +337,14 @@ public static class FikaBackendUtils
             GroupPlayers.Add(visualProfile);
         }
 
-        if (TarkovApplication.Exist(out var app))
+        // Reading TarkovApplication.Matchmaker in a raid creates a menu inventory that takes over the player's equipment
+        var menuUI = Singleton<MenuUI>.Instance;
+        if (menuUI == null)
         {
-            var controller = app.Matchmaker;
-            if (controller != null)
-            {
-                var menuUI = Singleton<MenuUI>.Instance;
-                if (menuUI != null)
-                {
-                    var panel = menuUI.MatchmakerTimeHasCome._partyInfoPanel;
-                    panel.Close();
-                    panel.Show(GroupPlayers, Profile, false);
-                    return;
-                }
-                FikaGlobals.LogWarning("AddPartyMembers: MenuUI was null!");
-                return;
-            }
-            FikaGlobals.LogWarning("AddPartyMembers: MatchmakerPlayersController was null!");
+            return;
         }
-        FikaGlobals.LogWarning("AddPartyMembers: TarkovApplication was null!");
+
+        menuUI.MatchmakerTimeHasCome._partyInfoPanel.Show(GroupPlayers, Profile, false);
     }
 }
 
