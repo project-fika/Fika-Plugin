@@ -15,8 +15,11 @@ public class PartyInfoPanel_Show_Patch : ModulePatch
     }
 
     [PatchPrefix]
-    public static void Prefix(ref BindableList<RaidPlayer> groupPlayers)
+    public static void Prefix(PartyInfoPanel __instance, ref BindableList<RaidPlayer> groupPlayers)
     {
+        // Show adds every player again, only Close removes the ones already listed
+        __instance.Close();
+
         if (groupPlayers != FikaBackendUtils.GroupPlayers && FikaBackendUtils.GroupPlayers.Count > 0)
         {
             groupPlayers = FikaBackendUtils.GroupPlayers;
