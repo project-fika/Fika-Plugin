@@ -314,13 +314,6 @@ public sealed class ObservedFirearmController : FirearmController
         _weaponManager.StartSpawnShell(_observedPlayer.Velocity * 0.66f, 0);
         if (_boltActionReload)
         {
-            var magazine = Item.GetCurrentMagazine();
-            var weapon = Weapon;
-            if (magazine != null && magazine is not CylinderMagazine && weapon.HasChambers)
-            {
-                magazine.Cartridges.PopTo(_observedPlayer.InventoryController, Item.Chambers[0].CreateItemAddress());
-            }
-
             FirearmsAnimator.SetBoltActionReload(false);
             FirearmsAnimator.SetFire(false);
 
@@ -746,12 +739,15 @@ public sealed class ObservedFirearmController : FirearmController
         ammo.IsUsed = true;
 
         /*magazine is not CylinderMagazine &&*/
-        if (magazine?.Count > 0 && !weapon.BoltAction)
+        if (magazine?.Count > 0)
         {
             if (hasChambers && magazine.IsAmmoCompatible(Item.Chambers) && Item.Chambers[0].ContainedItem == null)
             {
                 magazine.Cartridges.PopTo(inventoryController, Item.Chambers[0].CreateItemAddress());
-                FirearmsAnimator.SetAmmoInChamber(weapon.ChamberAmmoCount);
+                if (!weapon.BoltAction)
+                {
+                    FirearmsAnimator.SetAmmoInChamber(weapon.ChamberAmmoCount);
+                }
             }
             else
             {
