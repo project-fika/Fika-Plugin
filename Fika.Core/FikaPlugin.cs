@@ -48,7 +48,7 @@ namespace Fika.Core;
 [BepInIncompatibility("com.grovecoopfixes.client")]
 public sealed class FikaPlugin : BasePlugin
 {
-    public const string FikaVersion = "3.0.0";
+    public const string FikaVersion = "3.0.1";
     public const string FikaNATPunchMasterServer = "natpunch.project-fika.com";
     public const ushort FikaNATPunchMasterPort = 6790;
 
