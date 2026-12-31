@@ -26,3 +26,22 @@ public class DisableReadyButton_Patch : ModulePatch
         __instance._readyButton.Interactable = false;
     }
 }
+
+/// <summary>
+/// EFT re-enables <c>_readyButton.Interactable</c> inside <c>set_SelectedLocation</c>
+/// </summary>
+public sealed class DisableReadyButton_SelectedLocation_Patch : ModulePatch
+{
+    protected override MethodBase GetTargetMethod()
+    {
+        return typeof(MatchMakerSelectionLocationScreen)
+            .GetProperty(nameof(MatchMakerSelectionLocationScreen.SelectedLocation))
+            .GetSetMethod();
+    }
+
+    [PatchPostfix]
+    static void Postfix(MatchMakerSelectionLocationScreen __instance)
+    {
+        __instance._readyButton.Interactable = false;
+    }
+}
