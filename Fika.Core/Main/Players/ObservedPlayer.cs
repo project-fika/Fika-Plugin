@@ -1401,7 +1401,9 @@ public sealed class ObservedPlayer : FikaPlayer
             MovementContext.PlayerAnimatorEnableLanding(true);
         }
 
-        MovementContext.PlayerAnimatorEnableInert(CurrentPlayerState.IsMoving);
+        var enableInert = CurrentPlayerState.IsMoving
+            && CurrentManagedState?.Name is not (EPlayerState.Transit2Prone or EPlayerState.Prone2Stand);
+        MovementContext.PlayerAnimatorEnableInert(enableInert);
         MovementContext.MovementDirection = CurrentPlayerState.MovementDirection;
         if (_isServer && CurrentPlayerState.IsMoving)
         {
