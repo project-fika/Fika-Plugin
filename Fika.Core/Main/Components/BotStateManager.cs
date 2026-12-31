@@ -87,9 +87,14 @@ public sealed class BotStateManager : MonoBehaviour
 
     private void SendBatchStates()
     {
+        var count = _bots.Count;
+        if (count == 0)
+        {
+            return;
+        }
+
         CheckAndWriteHeader();
 
-        var count = _bots.Count;
         for (var i = count - 1; i >= 0; i--)
         {
             if ((_writer.Length + _stateSize) > _server.MaxMTU)
@@ -124,6 +129,10 @@ public sealed class BotStateManager : MonoBehaviour
         {
             _server.BatchSendStates(_writer);
             _writtenPackets = 0;
+        }
+
+        if (_headerWritten)
+        {
             _headerWritten = false;
             _writer.Reset();
         }

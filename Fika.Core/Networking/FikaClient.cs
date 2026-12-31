@@ -145,6 +145,7 @@ public sealed partial class FikaClient : MonoBehaviour, INetEventListener, IFika
 
     private readonly Dictionary<int, List<InventoryPacket>> _pendingInventoryPackets = [];
     private readonly Dictionary<int, CorpseSyncPacket> _pendingCorpses = [];
+    private readonly Stack<InventoryCallbackHandler> _inventoryCallbackPool = new(8);
 
     public async Task Init()
     {
@@ -369,14 +370,27 @@ public sealed partial class FikaClient : MonoBehaviour, INetEventListener, IFika
             }
             
             var operation = _inventoryOperations.Dequeue();
-            var controller = operation.Controller;
-            operation.Execute(new System.Action<IResult>(result => HandleResult(controller, result)));
+            var handler = _inventoryCallbackPool.Count > 0
+                ? _inventoryCallbackPool.Pop()
+                : new InventoryCallbackHandler(this);
+            handler.Set(operation.Controller);
+            try
+            {
+                operation.Execute(handler.Callback);
+            }
+            catch
+            {
+                handler.Reset();
+                _inventoryCallbackPool.Push(handler);
+                throw;
+            }
         }
     }
 
     private void OnDestroy()
     {
         _netClient?.Stop();
+        _inventoryCallbackPool.Clear();
 
         if (_fikaChat != null)
         {
@@ -1091,5 +1105,45 @@ public sealed partial class FikaClient : MonoBehaviour, INetEventListener, IFika
         }
 
         _logger.LogError($"Error in operation from {controller.Name} ({profileId}): {result.Error}");
+    }
+
+    private sealed class InventoryCallbackHandler
+    {
+        private readonly FikaClient _client;
+        private ItemController _controller;
+        public readonly Callback Callback;
+
+        public InventoryCallbackHandler(FikaClient client)
+        {
+            _client = client;
+            Callback = new System.Action<IResult>(OnResult);
+        }
+
+        public void Set(ItemController controller)
+        {
+            _controller = controller;
+        }
+
+        public void Reset()
+        {
+            _controller = null;
+        }
+
+        private void OnResult(IResult result)
+        {
+            var controller = _controller;
+            _controller = null;
+            try
+            {
+                if (controller != null)
+                {
+                    _client.HandleResult(controller, result);
+                }
+            }
+            finally
+            {
+                _client._inventoryCallbackPool.Push(this);
+            }
+        }
     }
 }

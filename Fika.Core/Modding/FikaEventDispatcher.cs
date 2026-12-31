@@ -48,6 +48,12 @@ public static class FikaEventDispatcher
             return;
         }
 
+        var key = (callback, typeof(TEvent));
+        if (_delegateMap.TryGetValue(key, out var existingWrapper))
+        {
+            OnFikaEvent -= existingWrapper;
+        }
+
         void wrapper(FikaEvent e)
         {
             if (e is TEvent specificEvent)
@@ -56,7 +62,7 @@ public static class FikaEventDispatcher
             }
         }
 
-        _delegateMap[(callback, typeof(TEvent))] = wrapper;
+        _delegateMap[key] = wrapper;
         OnFikaEvent += wrapper;
     }
 

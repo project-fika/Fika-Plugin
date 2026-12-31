@@ -114,8 +114,15 @@ public sealed partial class FikaClient
     {
         _logger.LogInfo($"Received sync event: {packet.Type}");
         var reader = NetworkUtils.EventDataReader;
-        reader.Reset();
-        packet.Data.CopyTo(reader.Buffer.AsSpan());
+        if (packet.Data.Length > reader.Buffer.Length)
+        {
+            reader = new BitReaderStream(packet.Data);
+        }
+        else
+        {
+            reader.Reset();
+            packet.Data.CopyTo(reader.Buffer.AsSpan());
+        }
         switch (packet.Type)
         {
             case 0:
