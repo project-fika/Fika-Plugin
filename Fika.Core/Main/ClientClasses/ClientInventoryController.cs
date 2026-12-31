@@ -190,10 +190,17 @@ public sealed class ClientInventoryController : BaseInventoryController
             return;
         }
 
-        // Do not replicate search operations or studying tapess
-        if (operation is SinglePlayerSearchContentOperation or SetDialogProgressOperation or StudyItemPlayerOperation) // search for "DialogController not available"
+        // Do not replicate search operations or studying tapes
+        if (operation is SinglePlayerSearchContentOperation or StudyItemPlayerOperation)
         {
             base.Execute(operation, callback);
+            return;
+        }
+
+        // SetDialogProgressOperation executes nested PurchaseTraderServiceOperation directly, bypassing Execute
+        if (operation is SetDialogProgressOperation dialogOperation)
+        {
+            HandleSetDialogProgress(dialogOperation, callback);
             return;
         }
 
@@ -213,6 +220,49 @@ public sealed class ClientInventoryController : BaseInventoryController
         FikaPlayer.PacketSender.NetworkManager.SendGenericPacket(in packet, DeliveryMethod.ReliableOrdered);
 #if DEBUG
         ConsoleScreen.Log($"InvOperation: {operation.GetType().Name}, Id: {operation.Id}");
+#endif
+    }
+
+    private void HandleSetDialogProgress(SetDialogProgressOperation dialogOperation, Callback callback)
+    {
+        var nestedResult = dialogOperation.DialogLineActionResult?.TryCast<PurchaseTraderServiceOperationResult>();
+        if (nestedResult == null)
+        {
+            base.Execute(dialogOperation, callback);
+            return;
+        }
+
+        var purchaseOp = ConvertOperationResultToOperation(nestedResult);
+        if (purchaseOp == null)
+        {
+            base.Execute(dialogOperation, callback);
+            return;
+        }
+
+        // Send the purchase to the host first; clear DialogLineActionResult before advancing the dialog
+        // so the nested purchase is not executed a second time or raised twice locally.
+        var handler = _clientInventoryOperationHandlerPool.Get();
+        handler.Set(this, purchaseOp, new Action<IResult>(result =>
+        {
+            if (result.Succeed)
+            {
+                dialogOperation._DialogLineActionResult_k__BackingField = null;
+                if (dialogOperation._simulatedResult != null)
+                {
+                    dialogOperation._simulatedResult.ActionResult = null;
+                }
+                base.Execute(dialogOperation, callback);
+                return;
+            }
+
+            dialogOperation.Dispose();
+            callback?.Invoke(result);
+        }));
+        AddOperationCallback(purchaseOp, handler.ServerStatusDelegate);
+        var packet = new InventoryPacket(FikaPlayer.NetId, purchaseOp);
+        FikaPlayer.PacketSender.NetworkManager.SendGenericPacket(in packet, DeliveryMethod.ReliableOrdered);
+#if DEBUG
+        ConsoleScreen.Log($"InvOperation (nested): {purchaseOp.GetType().Name}, Id: {purchaseOp.Id}");
 #endif
     }
 
