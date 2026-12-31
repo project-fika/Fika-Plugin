@@ -175,7 +175,9 @@ public sealed class ObservedPlayer : FikaPlayer
     {
         get
         {
-            return Mathf.Max(1f, Singleton<BetterAudio>.Instance.ProtagonistHearing + 1f);
+            var audio = Singleton<BetterAudio>.Instance;
+            var hearing = Mathf.Max(1f, audio.ProtagonistHearing + 1f);
+            return FikaBackendUtils.IsHeadless ? hearing : hearing * audio.CurrentHeadphonesTemplate.RolloffMultiplier;
         }
     }
 
@@ -1369,7 +1371,9 @@ public sealed class ObservedPlayer : FikaPlayer
             MovementContext.PlayerAnimatorEnableLanding(true);
         }
 
-        MovementContext.PlayerAnimatorEnableInert(CurrentPlayerState.IsMoving);
+        var enableInert = CurrentPlayerState.IsMoving
+            && CurrentManagedState?.Name is not (EPlayerState.Transit2Prone or EPlayerState.Prone2Stand);
+        MovementContext.PlayerAnimatorEnableInert(enableInert);
         MovementContext.MovementDirection = CurrentPlayerState.MovementDirection;
         if (_isServer && CurrentPlayerState.IsMoving)
         {

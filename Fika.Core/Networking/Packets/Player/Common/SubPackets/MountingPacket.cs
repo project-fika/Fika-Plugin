@@ -91,8 +91,8 @@ public readonly struct MountingPacket : IPlayerPacket
             case EFT.MountingPacket.EMountingCommand.Enter:
                 {
                     player.MovementContext.PlayerMountingPointData.SetData(new MountPointData(MountingPoint, MountDirection,
-                        (EMountSideDirection)MountingDirection), default, default, default,
-                        default, default, default, default, default);
+                        (EMountSideDirection)MountingDirection), TargetPos, TargetPoseLevel, TargetHandsRotation,
+                        TransitionTime, TargetBodyRotation, PoseLimit, PitchLimit, YawLimit);
                     player.MovementContext.PlayerMountingPointData.CurrentMountingPointVerticalOffset = CurrentMountingPointVerticalOffset;
                     player.MovementContext.EnterMountedState();
                 }

@@ -155,8 +155,10 @@ public sealed partial class FikaServer : MonoBehaviour, INetEventListener, INatP
     internal FikaVOIPClient VOIPClient { get; set; }
 
 #if DEBUG
+#pragma warning disable CS0649, IDE0044
     private bool _rejectInventoryOperations;
     private bool _rejectProceedOperations;
+#pragma warning restore CS0649, IDE0044
 #endif
 
     public async Task Init()
@@ -380,7 +382,8 @@ public sealed partial class FikaServer : MonoBehaviour, INetEventListener, INatP
 
             var gameObj = mirrorCommsNetwork.gameObject;
             gameObj.AddComponent<FikaCommsNetwork>();
-            Destroy(mirrorCommsNetwork);
+            // Dissonance takes the first network component on the object, so the original has to be gone first
+            DestroyImmediate(mirrorCommsNetwork);
 
             DissonanceComms_Start_Patch.IsReady = true;
             var dissonance = gameObj.GetComponent<DissonanceComms>();
@@ -400,7 +403,7 @@ public sealed partial class FikaServer : MonoBehaviour, INetEventListener, INatP
 
             var gameObj = mirrorCommsNetwork.gameObject;
             gameObj.AddComponent<FikaCommsNetwork>();
-            Destroy(mirrorCommsNetwork);
+            DestroyImmediate(mirrorCommsNetwork);
 
             DissonanceComms_Start_Patch.IsReady = true;
             var dissonance = gameObj.GetComponent<DissonanceComms>();
@@ -409,6 +412,7 @@ public sealed partial class FikaServer : MonoBehaviour, INetEventListener, INatP
         else
         {
             controller.VoipDisabledByInitializationFail();
+            return;
         }
 
         if (!FikaBackendUtils.IsHeadless)

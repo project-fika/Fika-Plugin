@@ -579,7 +579,7 @@ public abstract class BaseGameController
         SyncTransitControllers(profileId);
         FikaEventDispatcher.DispatchEvent(new FikaRaidStartedEvent(FikaBackendUtils.IsServer));
 
-        if (Singleton<IFikaNetworkManager>.Instance.AllowVOIP && !FikaBackendUtils.IsHeadless)
+        if (Singleton<IFikaNetworkManager>.Instance.AllowVOIP && !FikaBackendUtils.IsHeadless && DissonanceComms.Instance != null)
         {
             _abstractGame.StartCoroutine(FixVOIPAudioDevice());
         }
