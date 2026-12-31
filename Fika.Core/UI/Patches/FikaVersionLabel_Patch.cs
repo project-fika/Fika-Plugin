@@ -60,7 +60,7 @@ public class FikaVersionLabel_Patch : ModulePatch
         {
             if (preloader != null)
             {
-                preloader._alphaVersionText = $"{_officialVersion} Beta version";
+                preloader._alphaVersionText = _officialVersion;
             }
 
             _version.Major = _officialVersion;
