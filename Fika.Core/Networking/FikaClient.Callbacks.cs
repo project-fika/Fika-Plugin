@@ -93,7 +93,11 @@ public sealed partial class FikaClient
     {
         if (_coopHandler.Players.TryGetValue(packet.NetId, out var player) && player is ObservedPlayer observedPlayer)
         {
-            observedPlayer.HealthBar.RemoveAllActiveEffects();
+            if (observedPlayer.HealthBar != null)
+            {
+                observedPlayer.HealthBar.RemoveAllActiveEffects();
+            }
+
             observedPlayer.Snapshotter.Clear();
             return;
         }
