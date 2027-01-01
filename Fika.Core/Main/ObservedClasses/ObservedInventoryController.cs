@@ -312,14 +312,27 @@ public sealed class ObservedInventoryController : Player.PlayerInventoryControll
 
         if ((item.Parent != to || operation is FoldOperation) && player.HandsController.CanExecute(operation))
         {
+            var completed = false;
             player._setInHandsCallback = callback;
             RaiseInOutProcessEvents(new InOutHandsProcessEventArgs(player.HandsController.Item, CommandStatus.Begin, this));
             player.HandsController.Execute(operation, new Action<IResult>(result =>
             {
+                if (completed)
+                {
+                    return;
+                }
+                completed = true;
+
+                // FakeCallbackCoroutine already succeeded and cleared _setInHandsCallback if the player died mid-op
                 if (player._setInHandsCallback == callback)
                 {
                     player._setInHandsCallback = null;
                 }
+                else if (!player.HealthController.IsAlive)
+                {
+                    return;
+                }
+
                 player.InventoryController.RaiseInOutProcessEvents(new InOutHandsProcessEventArgs(player.HandsController.Item, CommandStatus.Succeed, player.InventoryController));
                 callback.Invoke(result);
             }));
