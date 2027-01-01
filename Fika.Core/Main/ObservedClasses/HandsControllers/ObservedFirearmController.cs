@@ -769,12 +769,19 @@ public sealed class ObservedFirearmController : FirearmController
             return;
         }
 
-        ammo.IsUsed = true;
-
         if (hasChambers)
         {
-            weapon.Chambers[0].RemoveItem();
+            var removeResult = malfState != Weapon.EMalfunctionState.None
+                ? weapon.Chambers[0].RemoveItemWithoutRestrictions()
+                : weapon.Chambers[0].RemoveItem();
+            if (removeResult.Failed)
+            {
+                FikaGlobals.LogError($"HandleObservedShot: Failed to remove chambered ammo on netId [{_observedPlayer.NetId}], error: {removeResult.Error}");
+            }
+            FirearmsAnimator.SetAmmoInChamber(weapon.ChamberAmmoCount);
         }
+
+        ammo.IsUsed = true;
 
         Ammo nextAmmo = null;
         if (magazine?.Count > 0 && magazine.IsAmmoCompatible(weapon.Chambers))
@@ -789,6 +796,10 @@ public sealed class ObservedFirearmController : FirearmController
                         if (popResult.Succeeded)
                         {
                             nextAmmo = popResult.Value.ResultItem as Ammo;
+                        }
+                        else
+                        {
+                            FikaGlobals.LogError($"HandleObservedShot: Failed to pop ammo to chamber on netId [{_observedPlayer.NetId}], error: {popResult.Error}");
                         }
                     }
                 }
@@ -830,7 +841,7 @@ public sealed class ObservedFirearmController : FirearmController
                 HandleShellEvent(_weaponManager, packet.ChamberIndex, ammo, nextAmmo);
             }
 
-            if (!weapon.BoltAction || malfState != Weapon.EMalfunctionState.None)
+            if (!weapon.BoltAction)
             {
                 FirearmsAnimator.SetAmmoInChamber(weapon.ChamberAmmoCount);
             }

@@ -96,9 +96,9 @@ public class FikaClientFirearmController : Player.FirearmController
     public override Il2CppSystem.Collections.Generic.Dictionary<Il2CppSystem.Type, OperationFactoryDelegate> GetOperationFactoryDelegates()
     {
         var operationFactoryDelegates = base.GetOperationFactoryDelegates();
-        operationFactoryDelegates[typeof(ReloadInternalMagBase).ToIl2Cpp()] = new System.Func<Player.ObjectInHandsOperation>(Weapon1);
-        operationFactoryDelegates[typeof(ReloadCylinderMagOperation).ToIl2Cpp()] = new System.Func<Player.ObjectInHandsOperation>(Weapon2);
-        operationFactoryDelegates[typeof(FireOperation).ToIl2Cpp()] = new System.Func<Player.ObjectInHandsOperation>(Weapon3);
+        operationFactoryDelegates[typeof(ReloadInternalMagBase).ToIl2Cpp()] = new Func<Player.ObjectInHandsOperation>(Weapon1);
+        operationFactoryDelegates[typeof(ReloadCylinderMagOperation).ToIl2Cpp()] = new Func<Player.ObjectInHandsOperation>(Weapon2);
+        operationFactoryDelegates[typeof(FireOperation).ToIl2Cpp()] = new Func<Player.ObjectInHandsOperation>(Weapon3);
         return operationFactoryDelegates;
     }
 
