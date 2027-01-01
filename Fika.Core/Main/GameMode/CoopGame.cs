@@ -688,6 +688,10 @@ public sealed class CoopGame : BaseLocalGame<EftGamePlayerOwner>, IFikaGame, ICl
         {
             FikaReconnect.SetReconnectScreen(false);
         }
+#if DEBUG
+        FikaGlobals.LogWarning("Forcing god mode on DEBUG build, use 'fgod f' console command to disable");
+        _playerOwner.Player.ActiveHealthController.SetDamageCoeff(0f);
+#endif
     }
 
     /// <summary>

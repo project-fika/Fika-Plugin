@@ -205,8 +205,8 @@ public class FikaCommands
         }
     }
 
-    [ConsoleCommand("god", description: "Set god mode on/off")]
-    public static void God([ConsoleArgument(false, "true or false to toggle god mode")] bool state)
+    [ConsoleCommand("fgod", description: "Set god mode on/off")]
+    public static void FGod([ConsoleArgument(false, "true or false to toggle god mode")] bool state)
     {
         if (!CheckForGame())
         {
