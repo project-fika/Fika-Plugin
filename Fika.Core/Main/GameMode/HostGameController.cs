@@ -78,9 +78,16 @@ public class HostGameController : BaseGameController, IBotGame
         _wavesSpawnScenario = WavesSpawnScenario.Create(abstractGame.gameObject, waves, new System.Func<EFT.SpawnWave, Il2CppSystem.Threading.Tasks.Task>(_botsController.ActivateBotsByWave), location);
 
         // Boss Scenario setup
-        var bossSpawns = wavesSettings.IsBosses
-            ? LocalGame.ModifyBossWaveSettings(ELocalMode.PVE_OFFLINE, wavesSettings, location.BossLocationSpawn)
-            : new Il2CppReferenceArray<BossLocationSpawn>(0L);
+        var bossSpawns = LocalGame.ModifyBossWaveSettings(ELocalMode.PVE_OFFLINE, wavesSettings, location.BossLocationSpawn);
+        if (!wavesSettings.IsBosses)
+        {
+            // Keep PMCs, raiders, and rogues since SPT spawns them via BossLocationSpawn
+            // (and EFT flags them as IsBoss/IsFollower internally).
+            bossSpawns = bossSpawns
+                .Where(x => x.BossType is WildSpawnType.pmcUSEC or WildSpawnType.pmcBEAR
+                    or WildSpawnType.pmcBot or WildSpawnType.exUsec)
+                .ToArray();
+        }
         _bossSpawnScenario = BossSpawnScenario.Create(bossSpawns, new System.Action<BossLocationSpawn>(_botsController.ActivateBotsByWave));
 
         _server = Singleton<FikaServer>.Instance;
