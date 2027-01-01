@@ -389,4 +389,28 @@ public readonly struct PlayerStateData
         _velocityDirYPacked = PackFloatToByte(velocity.y, -25f, 25f);
         _velocityDirZPacked = PackFloatToByte(velocity.z, -25f, 25f);
     }
+
+    /// <summary>
+    /// Returns <see langword="true"/> when this state matches <paramref name="other"/> within tiny
+    /// position/yaw tolerances and identical packed fields, allowing redundant sends to be skipped.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public readonly bool IsUnchangedFrom(in PlayerStateData other)
+    {
+        if (!((Position - other.Position).sqrMagnitude <= 0.0001f))
+        {
+            return false;
+        }
+
+        if (!(MathF.Abs(_rotYaw - other._rotYaw) <= 0.1f))
+        {
+            return false;
+        }
+
+        ref var a = ref Unsafe.As<PlayerStateData, byte>(ref Unsafe.AsRef(in this));
+        ref var b = ref Unsafe.As<PlayerStateData, byte>(ref Unsafe.AsRef(in other));
+        return Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref a, 16)) == Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref b, 16))
+            && Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref a, 24)) == Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref b, 24))
+            && Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref a, 32)) == Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref b, 32));
+    }
 }

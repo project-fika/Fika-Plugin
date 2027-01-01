@@ -24,6 +24,10 @@ public sealed class BotPacketSender : MonoBehaviour, IPacketSender
     private FikaPlayer _player;
     private bool _sendPackets;
     private int _animHash;
+    private PlayerStateData _lastState;
+    private bool _hasLastState;
+    private int _skippedTicks;
+    private int _heartbeatTicks;
     private bool IsMoving
     {
         get
@@ -35,9 +39,11 @@ public sealed class BotPacketSender : MonoBehaviour, IPacketSender
     public static Task<BotPacketSender> Create(FikaBot bot)
     {
         var sender = bot.gameObject.AddComponent<BotPacketSender>();
+        var server = Singleton<FikaServer>.Instance;
         sender._player = bot;
-        sender.NetworkManager = Singleton<FikaServer>.Instance;
+        sender.NetworkManager = server;
         sender._animHash = PlayerAnimator.INERT_PARAM_HASH;
+        sender._heartbeatTicks = Math.Max(1, server.SendRate);
         sender.SendState = true;
         return Task.FromResult(sender);
     }
@@ -50,6 +56,8 @@ public sealed class BotPacketSender : MonoBehaviour, IPacketSender
     public void OnEnable()
     {
         _sendPackets = true;
+        _hasLastState = false;
+        _skippedTicks = 0;
     }
 
     public void OnDisable()
@@ -76,6 +84,16 @@ public sealed class BotPacketSender : MonoBehaviour, IPacketSender
         }
 
         var state = new PlayerStateData(_player, IsMoving);
+        if (_hasLastState && _skippedTicks < _heartbeatTicks && state.IsUnchangedFrom(in _lastState))
+        {
+            _skippedTicks++;
+            return false;
+        }
+
+        _lastState = state;
+        _hasLastState = true;
+        _skippedTicks = 0;
+
         writer.PutUnmanaged(state);
         return true;
     }

@@ -1327,7 +1327,18 @@ public sealed class ObservedPlayer : FikaPlayer
         }
         else if (bufferState == EBufferState.Extrapolating)
         {
-            currentState.Position = snapFrom.Data.Position + (snapFrom.Data.Velocity * t);
+            var velocity = snapFrom.Data.Velocity;
+            if (snapFrom.Data.IsGrounded)
+            {
+                velocity.y = 0f;
+            }
+
+            if (velocity.sqrMagnitude < _velocityDeadZoneSqr)
+            {
+                velocity = Vector3.zero;
+            }
+
+            currentState.Position = snapFrom.Data.Position + (velocity * t);
 
             currentState.Rotation = snapFrom.Data.Rotation;
             currentState.HeadRotation = snapFrom.Data.HeadRotation;
@@ -1348,7 +1359,7 @@ public sealed class ObservedPlayer : FikaPlayer
             currentState.LeftStance = snapFrom.Data.LeftStance;
             currentState.LeftStanceDisabled = snapFrom.Data.LeftStanceDisabled;
             currentState.IsGrounded = snapFrom.Data.IsGrounded;
-            currentState.Velocity = snapFrom.Data.Velocity;
+            currentState.Velocity = velocity;
         }
 
         if (!botPlayerCulling.IsVisible)
