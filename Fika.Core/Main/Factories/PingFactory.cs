@@ -112,6 +112,7 @@ public static class PingFactory
         private bool _displayRange;
         private Color _pingColor = Color.white;
         private FikaPlayer _mainPlayer;
+        private Action _preCanvasCallback;
 
         protected void Awake()
         {
@@ -131,9 +132,27 @@ public static class PingFactory
             Destroy(gameObject, FikaPlugin.Instance.Settings.PingTime.Value);
         }
 
-        protected void Update()
+        protected void OnEnable()
         {
-            if (_mainPlayer.HealthController.IsAlive && _mainPlayer.ProceduralWeaponAnimation.IsAiming
+            _preCanvasCallback ??= UpdatePingPosition;
+            WorldToScreen.RegisterPreCanvasUpdate(_preCanvasCallback);
+        }
+
+        protected void OnDisable()
+        {
+            WorldToScreen.UnregisterPreCanvasUpdate(_preCanvasCallback);
+        }
+
+        private void UpdatePingPosition()
+        {
+            if (_mainPlayer == null || _image == null)
+            {
+                return;
+            }
+
+            if (_mainPlayer.HealthController.IsAlive && _mainPlayer.ProceduralWeaponAnimation != null
+                && _mainPlayer.ProceduralWeaponAnimation.IsAiming
+                && _mainPlayer.ProceduralWeaponAnimation.CurrentScope != null
                 && _mainPlayer.ProceduralWeaponAnimation.CurrentScope.IsOptic && !FikaPlugin.Instance.Settings.ShowPingDuringOptics.Value)
             {
                 _image.color = Color.clear;
@@ -173,8 +192,11 @@ public static class PingFactory
                 dir.Normalize();
 
                 // clamp to canvas edge
-                var halfWidth = (_canvasRect.sizeDelta.x / 2f) - edgePadding;
-                var halfHeight = (_canvasRect.sizeDelta.y / 2f) - edgePadding;
+                var rect = _canvasRect.rect;
+                var canvasW = rect.width > 0f ? rect.width : _canvasRect.sizeDelta.x;
+                var canvasH = rect.height > 0f ? rect.height : _canvasRect.sizeDelta.y;
+                var halfWidth = (canvasW / 2f) - edgePadding;
+                var halfHeight = (canvasH / 2f) - edgePadding;
 
                 // scale so the ping sits on the edge
                 var scaleX = halfWidth / Mathf.Abs(dir.x);
@@ -197,8 +219,11 @@ public static class PingFactory
             }
 
             // clamp to canvas edges (safety)
-            var halfW = (_canvasRect.sizeDelta.x / 2f) - edgePadding;
-            var halfH = (_canvasRect.sizeDelta.y / 2f) - edgePadding;
+            var clampRect = _canvasRect.rect;
+            var clampW = clampRect.width > 0f ? clampRect.width : _canvasRect.sizeDelta.x;
+            var clampH = clampRect.height > 0f ? clampRect.height : _canvasRect.sizeDelta.y;
+            var halfW = (clampW / 2f) - edgePadding;
+            var halfH = (clampH / 2f) - edgePadding;
             canvasPos.x = Mathf.Clamp(canvasPos.x, -halfW, halfW);
             canvasPos.y = Mathf.Clamp(canvasPos.y, -halfH, halfH);
 

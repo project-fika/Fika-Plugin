@@ -38,6 +38,15 @@ public sealed class FikaHealthBar : MonoBehaviour
     private static readonly Il2CppSystem.Type[] _ignoredTypes = [Il2CppType.Of<IWound>(), Il2CppType.Of<IEncumbered>(), Il2CppType.Of<IOverEncumbered>(), Il2CppType.Of<IMildMusclePain>(), Il2CppType.Of<ISevereMusclePain>()];
 
     private const float _tweenLength = 0.25f;
+    private const float _headVerticalOffset = 0.65f;
+    private const float _occlusionCheckInterval = 0.12f;
+    private const float _maxScale = 0.48f;
+    private const float _minScale = 0.075f;
+    private const float _halfScaleDistance = 22f;
+    private const float _scaleSmoothSpeed = 14f;
+    private const float _alphaSmoothSpeed = 16f;
+    private const float _neckHorizontalSmoothSpeed = 8f;
+    private const float _neckVerticalSmoothSpeed = 12f;
 
     private ObservedPlayer _currentPlayer;
     private Camera _camera;
@@ -46,9 +55,14 @@ public sealed class FikaHealthBar : MonoBehaviour
     private Il2CppSystem.Collections.Generic.Dictionary<Il2CppSystem.Type, Sprite> _effectIcons;
     private List<HealthBarEffect> _effects;
     private float _counter;
-    private bool _updatePos = true;
+    private bool _occluded;
     private RectTransform _canvasRect;
-    private float _lastFinalAlpha = -1f;
+    private float _currentAlpha;
+    private float _currentScale;
+    private bool _hasVisualState;
+    private Vector3 _smoothedNeckOffset;
+    private bool _hasNeckOffset;
+    private Action _preCanvasCallback;
     private RectTransform _plateRectTransform;
     private CanvasGroup _alphaGroup;
     private Transform _neckBone;
@@ -60,8 +74,7 @@ public sealed class FikaHealthBar : MonoBehaviour
     private bool _updateDowned;
     private float _downedTimer;
 
-    private static readonly int _checkLayers = LayerMask.GetMask(["HighPolyCollider", "Terrain", "Player"]);
-    private static readonly int _playerLayer = LayerMask.NameToLayer("Player");
+    private static readonly int _occlusionLayers = LayerMask.GetMask(["HighPolyCollider", "Terrain"]);
 
     public static FikaHealthBar Create(ObservedPlayer player)
     {
@@ -87,23 +100,33 @@ public sealed class FikaHealthBar : MonoBehaviour
         return healthBar;
     }
 
-    private void Update()
+    private void OnEnable()
     {
+        _preCanvasCallback ??= OnPreCanvasRender;
+        WorldToScreen.RegisterPreCanvasUpdate(_preCanvasCallback);
+    }
+
+    private void OnDisable()
+    {
+        WorldToScreen.UnregisterPreCanvasUpdate(_preCanvasCallback);
+        _hasVisualState = false;
+        _hasNeckOffset = false;
+    }
+
+    private void OnPreCanvasRender()
+    {
+        if (_currentPlayer == null || _playerPlate == null)
+        {
+            return;
+        }
+
         var deltaTime = Time.deltaTime;
-        UpdateScreenSpacePosition();
         if (_updateDowned && _downed)
         {
             UpdateDowned(deltaTime);
         }
-        if (FikaPlugin.Instance.Settings.UseOcclusion.Value)
-        {
-            _counter += deltaTime;
-            if (_counter > 1f)
-            {
-                _counter = 0f;
-                CheckForOcclusion();
-            }
-        }
+
+        UpdateScreenSpacePosition(deltaTime);
     }
 
     private void UpdateDowned(float deltaTime)
@@ -135,62 +158,83 @@ public sealed class FikaHealthBar : MonoBehaviour
         _updateDowned = true;
     }
 
-    private void CheckForOcclusion()
+    private void CheckForOcclusion(Vector3 camPos, Vector3 targetPos)
     {
-        var camPos = _camera.transform.position;
-        var targetPos = _currentPlayer.PlayerBones.Neck.position;
-
-        if (Physics.Raycast(camPos, targetPos - camPos, out var hitinfo, 800f, _checkLayers))
+        var toTarget = targetPos - camPos;
+        var dist = toTarget.magnitude;
+        if (dist <= 0.35f)
         {
-            if (hitinfo.collider.gameObject.layer != _playerLayer)
-            {
-                _playerPlate.ScalarObjectScreen.SetActive(false);
-                _updatePos = false;
-            }
-            else
-            {
-                if (!_playerPlate.ScalarObjectScreen.activeSelf)
-                {
-                    _playerPlate.ScalarObjectScreen.SetActive(true);
-                    _updatePos = true;
-                    UpdateScreenSpacePosition();
-                }
-            }
+            _occluded = false;
+            return;
         }
+
+        _occluded = Physics.Raycast(camPos, toTarget / dist, dist - 0.25f, _occlusionLayers, QueryTriggerInteraction.Ignore);
     }
 
-    private void UpdateScreenSpacePosition()
+    private Vector3 GetStabilizedTargetPosition(float deltaTime)
     {
-        if (!_updatePos)
+        var rootPos = _currentPlayer.Position;
+        var rawNeckOffset = _neckBone.position - rootPos;
+
+        if (!_hasNeckOffset || deltaTime <= 0f)
         {
+            _smoothedNeckOffset = rawNeckOffset;
+            _hasNeckOffset = true;
+        }
+        else
+        {
+            var xzT = 1f - Mathf.Exp(-_neckHorizontalSmoothSpeed * deltaTime);
+            var yT = 1f - Mathf.Exp(-_neckVerticalSmoothSpeed * deltaTime);
+            _smoothedNeckOffset.x = Mathf.Lerp(_smoothedNeckOffset.x, rawNeckOffset.x, xzT);
+            _smoothedNeckOffset.y = Mathf.Lerp(_smoothedNeckOffset.y, rawNeckOffset.y, yT);
+            _smoothedNeckOffset.z = Mathf.Lerp(_smoothedNeckOffset.z, rawNeckOffset.z, xzT);
+        }
+
+        return new Vector3(
+            rootPos.x + _smoothedNeckOffset.x,
+            rootPos.y + _smoothedNeckOffset.y + _headVerticalOffset,
+            rootPos.z + _smoothedNeckOffset.z);
+    }
+
+    private void HidePlateImmediate()
+    {
+        if (_playerPlate.ScalarObjectScreen.activeSelf)
+        {
+            _playerPlate.ScalarObjectScreen.SetActive(false);
+        }
+
+        _hasVisualState = false;
+    }
+
+    private void UpdateScreenSpacePosition(float deltaTime)
+    {
+        if (FikaCutsceneManager.Instance?.IsActive == true)
+        {
+            HidePlateImmediate();
             return;
         }
 
-        if (FikaCutsceneManager.Instance?.IsActive == true)
+        if (_camera == null)
         {
-            if (_playerPlate.ScalarObjectScreen.activeSelf)
+            _camera = CameraManager.Instance?.Camera;
+            if (_camera == null)
             {
-                _playerPlate.ScalarObjectScreen.SetActive(false);
+                return;
             }
-
-            return;
         }
 
         var settings = FikaPlugin.Instance.Settings;
         var proceduralAnimation = _mainPlayer.ProceduralWeaponAnimation;
 
         var opacityMultiplier = 1f;
-        if (_mainPlayer.HealthController.IsAlive && proceduralAnimation.IsAiming)
+        if (_mainPlayer.HealthController.IsAlive && proceduralAnimation != null && proceduralAnimation.IsAiming)
         {
-            if (proceduralAnimation.CurrentScope.IsOptic && settings.HideNamePlateInOptic.Value)
+            if (proceduralAnimation.CurrentScope != null && proceduralAnimation.CurrentScope.IsOptic && settings.HideNamePlateInOptic.Value)
             {
-                if (_playerPlate.ScalarObjectScreen.activeSelf)
-                {
-                    _playerPlate.ScalarObjectScreen.SetActive(false);
-                }
-
+                HidePlateImmediate();
                 return;
             }
+
             opacityMultiplier = settings.OpacityInADS.Value;
         }
 
@@ -201,25 +245,37 @@ public sealed class FikaHealthBar : MonoBehaviour
 
         if (sqrDist > maxDist * maxDist)
         {
-            if (_playerPlate.ScalarObjectScreen.activeSelf)
-            {
-                _playerPlate.ScalarObjectScreen.SetActive(false);
-            }
+            HidePlateImmediate();
+            return;
+        }
 
+        var targetPosition = GetStabilizedTargetPosition(deltaTime);
+
+        if (settings.UseOcclusion.Value)
+        {
+            _counter += deltaTime;
+            if (_counter >= _occlusionCheckInterval)
+            {
+                _counter = 0f;
+                CheckForOcclusion(cameraPos, targetPosition);
+            }
+        }
+        else
+        {
+            _occluded = false;
+        }
+
+        if (!WorldToScreen.ProjectToCanvas(targetPosition, _mainPlayer,
+            _canvasRect, out var canvasPos, out var effectiveMagnification, settings.NamePlateUseOpticZoom.Value, false))
+        {
+            _alphaGroup.alpha = 0f;
+            _hasVisualState = false;
             return;
         }
 
         if (!_playerPlate.ScalarObjectScreen.activeSelf)
         {
             _playerPlate.ScalarObjectScreen.SetActive(true);
-        }
-
-        var targetPosition = _neckBone.position + Vector3.up;
-        if (!WorldToScreen.ProjectToCanvas(targetPosition, _mainPlayer,
-            _canvasRect, out var canvasPos, settings.NamePlateUseOpticZoom.Value, false))
-        {
-            _alphaGroup.alpha = 0f;
-            return;
         }
 
         _plateRectTransform.anchoredPosition = canvasPos;
@@ -230,33 +286,51 @@ public sealed class FikaHealthBar : MonoBehaviour
         var distFromCenterMult = 1f;
         if (settings.DecreaseOpacityNotLookingAt.Value)
         {
-            var sqrDistFromCenter = canvasPos.sqrMagnitude;
-            var maxSqrDist = Mathf.Pow(Mathf.Min(_canvasRect.sizeDelta.x, _canvasRect.sizeDelta.y) * 0.5f, 2f);
-            distFromCenterMult = Mathf.Clamp01(1f - (sqrDistFromCenter / maxSqrDist));
+            var rect = _canvasRect.rect;
+            var minDim = rect.width > 0f ? Mathf.Min(rect.width, rect.height) : Mathf.Min(_canvasRect.sizeDelta.x, _canvasRect.sizeDelta.y);
+            var halfMinDim = minDim * 0.5f;
+            var maxSqrDist = halfMinDim * halfMinDim;
+            if (maxSqrDist > 0f)
+            {
+                distFromCenterMult = Mathf.Clamp01(1f - (canvasPos.sqrMagnitude / maxSqrDist));
+            }
         }
 
         var distanceAlpha = Mathf.Lerp(1f, 0.3f, t);
+        var targetAlpha = _occluded
+            ? 0f
+            : Mathf.Max(settings.MinimumOpacity.Value, distanceAlpha * opacityMultiplier * distFromCenterMult);
 
-        var finalAlpha = Mathf.Max(settings.MinimumOpacity.Value, distanceAlpha * opacityMultiplier * distFromCenterMult);
+        // Smooth perspective scale with mild sqrt(magnification) compensation inside scopes
+        var effectiveDistance = effectiveMagnification > 1f
+            ? distance / Mathf.Sqrt(effectiveMagnification)
+            : distance;
+        var distPastNear = Mathf.Max(0f, effectiveDistance - 2f);
+        var perspectiveFactor = _halfScaleDistance / (_halfScaleDistance + distPastNear);
+        var targetScale = Mathf.Lerp(_minScale, _maxScale, perspectiveFactor) * settings.NamePlateScale.Value;
 
-        //var healthVisibleMultiplier = settings.HideHealthBar.Value ? 0f : 1f;
-        //var healthAlpha = Mathf.Max(finalAlpha * healthVisibleMultiplier, 0.15f * healthVisibleMultiplier);
-
-        if (!Mathf.Approximately(_lastFinalAlpha, finalAlpha))
+        if (!_hasVisualState || deltaTime <= 0f)
         {
-            _lastFinalAlpha = finalAlpha;
-            _alphaGroup.alpha = finalAlpha;
+            _currentAlpha = targetAlpha;
+            _currentScale = targetScale;
+            _hasVisualState = true;
+        }
+        else
+        {
+            _currentAlpha = Mathf.Lerp(_currentAlpha, targetAlpha, 1f - Mathf.Exp(-_alphaSmoothSpeed * deltaTime));
+            _currentScale = Mathf.Lerp(_currentScale, targetScale, 1f - Mathf.Exp(-_scaleSmoothSpeed * deltaTime));
+        }
 
-            var scaleMultiplier = Mathf.Lerp(0.48f, 0.075f, t * Mathf.Sqrt(t)) * settings.NamePlateScale.Value;
-            _plateRectTransform.localScale = new Vector3(scaleMultiplier, scaleMultiplier, 1f);
+        _alphaGroup.alpha = _currentAlpha;
+        _plateRectTransform.localScale = new Vector3(_currentScale, _currentScale, 1f);
 
-            foreach (var effect in _effects)
+        for (var i = 0; i < _effects.Count; i++)
+        {
+            var effect = _effects[i];
+            var showAmount = effect.Amount > 1;
+            if (effect.TMPText.gameObject.activeSelf != showAmount)
             {
-                var showAmount = effect.Amount > 1;
-                if (effect.TMPText.gameObject.activeSelf != showAmount)
-                {
-                    effect.TMPText.gameObject.SetActive(showAmount);
-                }
+                effect.TMPText.gameObject.SetActive(showAmount);
             }
         }
     }
@@ -684,6 +758,8 @@ public sealed class FikaHealthBar : MonoBehaviour
         FikaPlugin.Instance.Settings.UseNamePlates.SettingChanged -= UseNamePlates_SettingChanged;
         FikaPlugin.Instance.Settings.UseHealthNumber.SettingChanged -= UseHealthNumber_SettingChanged;
         FikaPlugin.Instance.Settings.ShowEffects.SettingChanged -= ShowEffects_SettingChanged;
+        FikaPlugin.Instance.Settings.ShowBrokenLimbs.SettingChanged -= ShowBrokenLimbs_SettingChanged;
+        WorldToScreen.UnregisterPreCanvasUpdate(_preCanvasCallback);
 
         _currentPlayer.HealthController.HealthChangedEvent -= HealthController_HealthChangedEvent;
         _currentPlayer.HealthController.BodyPartDestroyedEvent -= HealthController_BodyPartDestroyedEvent;
