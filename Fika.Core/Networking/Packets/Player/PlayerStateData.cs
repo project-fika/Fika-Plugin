@@ -343,42 +343,48 @@ public readonly struct PlayerStateData
 
     public PlayerStateData(FikaPlayer player, bool isMoving)
     {
+        var movementContext = player.MovementContext;
+        var headRot = player.HeadRotation;
+        var rot = player.Rotation;
+        var moveDir = isMoving ? movementContext.MovementDirection : Vector2.zero;
+        var physical = player.Physical.SerializationStruct;
+        var velocity = player.Velocity;
+
         Position = player.Position;
 
-        _headRotYawPacked = PackFloatToByte(player.HeadRotation.x, -50f, 20f);
-        _headRotPitchPacked = PackFloatToByte(player.HeadRotation.y, -40f, 40f);
+        _headRotYawPacked = PackFloatToByte(headRot.x, -50f, 20f);
+        _headRotPitchPacked = PackFloatToByte(headRot.y, -40f, 40f);
 
-        _rotYaw = player.Rotation.x;
-        _rotPitchPacked = PackFloatToByte(player.Rotation.y, -90f, 90f);
+        _rotYaw = rot.x;
+        _rotPitchPacked = PackFloatToByte(rot.y, -90f, 90f);
 
-        _moveDirXPacked = PackFloatToByte(isMoving ? player.MovementContext.MovementDirection.x : 0f, -1f, 1f);
-        _moveDirYPacked = PackFloatToByte(isMoving ? player.MovementContext.MovementDirection.y : 0f, -1f, 1f);
+        _moveDirXPacked = PackFloatToByte(moveDir.x, -1f, 1f);
+        _moveDirYPacked = PackFloatToByte(moveDir.y, -1f, 1f);
 
-        _tiltPacked = PackFloatToUShort(player.MovementContext.IsInMountedState ? player.MovementContext.MountedSmoothedTilt : player.MovementContext.SmoothedTilt, -5f, 5f);
-        _movementSpeedPacked = PackFloatToUShort(player.MovementContext.SmoothedCharacterMovementSpeed, 0f, 1f);
-        _sprintSpeedPacked = PackFloatToUShort(player.MovementContext.SprintSpeed, 0f, 1f);
+        _tiltPacked = PackFloatToUShort(movementContext.IsInMountedState ? movementContext.MountedSmoothedTilt : movementContext.SmoothedTilt, -5f, 5f);
+        _movementSpeedPacked = PackFloatToUShort(movementContext.SmoothedCharacterMovementSpeed, 0f, 1f);
+        _sprintSpeedPacked = PackFloatToUShort(movementContext.SprintSpeed, 0f, 1f);
         _poseLevelPacked = PackFloatToUShort(player.PoseLevel, 0f, 1f);
         _weaponOverlapPacked = PackFloatToUShort(player.ObservedOverlap, 0f, 1f);
 
         NetId = (ushort)player.NetId;
 
-        _stepPacked = PackIntToByte(player.MovementContext.Step, -1, 1);
-        _blindfirePacked = PackIntToByte(player.MovementContext.BlindFire, -1, 1);
+        _stepPacked = PackIntToByte(movementContext.Step, -1, 1);
+        _blindfirePacked = PackIntToByte(movementContext.BlindFire, -1, 1);
 
         State = player.CurrentManagedState.Name;
 
         _boolFlags = PackBools(
             player.IsInPronePose,
-            player.MovementContext.IsSprintEnabled,
+            movementContext.IsSprintEnabled,
             player.LeftStanceDisabled,
-            player.MovementContext.IsGrounded,
-            player.Physical.SerializationStruct.StaminaExhausted,
-            player.Physical.SerializationStruct.OxygenExhausted,
-            player.Physical.SerializationStruct.HandsExhausted,
-            player.MovementContext.LeftStanceEnabled
+            movementContext.IsGrounded,
+            physical.StaminaExhausted,
+            physical.OxygenExhausted,
+            physical.HandsExhausted,
+            movementContext.LeftStanceEnabled
         );
 
-        var velocity = player.Velocity;
         _velocityDirXPacked = PackFloatToByte(velocity.x, -25f, 25f);
         _velocityDirYPacked = PackFloatToByte(velocity.y, -25f, 25f);
         _velocityDirZPacked = PackFloatToByte(velocity.z, -25f, 25f);
