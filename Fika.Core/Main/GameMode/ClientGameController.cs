@@ -12,6 +12,7 @@ using EFT.Game.Spawning;
 using EFT.Interactive;
 using EFT.Interactive.SecretExfiltrations;
 using EFT.UI;
+using EFT.UI.Matchmaker;
 using EFT.UI.Screens;
 using EFT.Weather;
 using Fika.Core.Main.ClientClasses;
@@ -52,7 +53,7 @@ public class ClientGameController : BaseGameController
     public override IEnumerator WaitForHostInit(int timeBeforeDeployLocal)
     {
         Logger.LogInfo("Waiting for host init");
-        _abstractGame.SetMatchmakerStatus(LocaleUtils.UI_WAIT_FOR_HOST_FINISH_INIT.Localized());
+        _abstractGame.SetMatchmakerStatus(LocaleUtils.UI_WAIT_FOR_HOST_FINISH_INIT.Localized(), stage: EMatchingStage.PlayersAwaiting);
 
         var client = Singleton<FikaClient>.Instance;
         WaitForEndOfFrame waitForEndOfFrame = new();
@@ -100,7 +101,7 @@ public class ClientGameController : BaseGameController
         do
         {
             await Task.Delay(100);
-            _abstractGame.SetMatchmakerStatus(LocaleUtils.UI_WAIT_FOR_OTHER_PLAYERS.Localized(), (float)_coopHandler.AmountOfHumans / expectedPlayers);
+            _abstractGame.SetMatchmakerStatus(LocaleUtils.UI_WAIT_FOR_OTHER_PLAYERS.Localized(), EMatchingStage.PlayersAwaiting, (float)_coopHandler.AmountOfHumans / expectedPlayers);
         } while (_coopHandler.AmountOfHumans < expectedPlayers);
 
         InformationPacket packet = new()
@@ -120,7 +121,7 @@ public class ClientGameController : BaseGameController
         do
         {
             await Task.Delay(100);
-            _abstractGame.SetMatchmakerStatus(LocaleUtils.UI_WAIT_FOR_OTHER_PLAYERS.Localized(), (float)client.ReadyClients / expectedPlayers);
+            _abstractGame.SetMatchmakerStatus(LocaleUtils.UI_WAIT_FOR_OTHER_PLAYERS.Localized(), EMatchingStage.PlayersAwaiting, (float)client.ReadyClients / expectedPlayers);
         } while (client.ReadyClients < expectedPlayers);
 
         var finalPacket = new InformationPacket
@@ -134,7 +135,7 @@ public class ClientGameController : BaseGameController
     {
         if (WeatherController.Instance != null)
         {
-            _abstractGame.SetMatchmakerStatus(LocaleUtils.UI_INIT_WEATHER.Localized());
+            _abstractGame.SetMatchmakerStatus(LocaleUtils.UI_INIT_WEATHER.Localized(), stage: EMatchingStage.LocalGameStarting);
             Logger.LogInfo("Generating and initializing weather...");
             await GetWeather();
             WeatherController.Instance.SetWeatherNodes(WeatherClasses);
@@ -247,7 +248,7 @@ public class ClientGameController : BaseGameController
 
     public override async Task InitializeLoot(LocationSettings.Location location)
     {
-        _abstractGame.SetMatchmakerStatus(LocaleUtils.UI_RETRIEVE_LOOT.Localized());
+        _abstractGame.SetMatchmakerStatus(LocaleUtils.UI_RETRIEVE_LOOT.Localized(), stage: EMatchingStage.ServerConnecting);
         if (!FikaBackendUtils.IsReconnect)
         {
             await RetrieveLootFromServer(true, location);
@@ -528,7 +529,7 @@ public class ClientGameController : BaseGameController
             await GenerateWeathers();
         }
 
-        _abstractGame.SetMatchmakerStatus(LocaleUtils.UI_FINISHING_RAID_INIT.Localized());
+        _abstractGame.SetMatchmakerStatus(LocaleUtils.UI_FINISHING_RAID_INIT.Localized(), stage: EMatchingStage.LocalGameStarting);
 
         gameWorld.RegisterRestrictableZones();
         gameWorld.RegisterBorderZones();

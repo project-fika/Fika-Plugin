@@ -20,6 +20,7 @@ using EFT.Interactive;
 using EFT.Interactive.SecretExfiltrations;
 using EFT.InventoryLogic;
 using EFT.UI;
+using EFT.UI.Matchmaker;
 using EFT.UI.Screens;
 using EFT.Weather;
 using Fika.Core.Main.ClientClasses;
@@ -202,6 +203,7 @@ public class HostGameController : BaseGameController, IBotGame
         InformationPacket packet = new()
         {
             RaidStarted = RaidStarted,
+            StartRequested = _server.StartRequested,
             ReadyPlayers = _server.ReadyClients,
             HostReady = _server.HostReady,
             GameTime = GameTime.Value,
@@ -430,7 +432,7 @@ public class HostGameController : BaseGameController, IBotGame
             await GenerateWeathers();
         }
 
-        _abstractGame.SetMatchmakerStatus(LocaleUtils.UI_FINISHING_RAID_INIT.Localized());
+        _abstractGame.SetMatchmakerStatus(LocaleUtils.UI_FINISHING_RAID_INIT.Localized(), stage: EMatchingStage.LocalGameStarting);
 
         gameWorld.RegisterRestrictableZones();
         gameWorld.RegisterBorderZones();
@@ -514,12 +516,13 @@ public class HostGameController : BaseGameController, IBotGame
         do
         {
             await Task.Delay(100);
-            _abstractGame.SetMatchmakerStatus(LocaleUtils.UI_WAIT_FOR_OTHER_PLAYERS.Localized(), (float)_coopHandler.AmountOfHumans / expectedPlayers);
+            _abstractGame.SetMatchmakerStatus(LocaleUtils.UI_WAIT_FOR_OTHER_PLAYERS.Localized(), EMatchingStage.PlayersAwaiting, (float)_coopHandler.AmountOfHumans / expectedPlayers);
         } while (_coopHandler.AmountOfHumans < expectedPlayers);
 
         InformationPacket packet = new()
         {
             RaidStarted = RaidStarted,
+            StartRequested = _server.StartRequested,
             ReadyPlayers = _server.ReadyClients
         };
 
@@ -536,12 +539,13 @@ public class HostGameController : BaseGameController, IBotGame
         do
         {
             await Task.Delay(100);
-            _abstractGame.SetMatchmakerStatus(LocaleUtils.UI_WAIT_FOR_OTHER_PLAYERS.Localized(), (float)_server.ReadyClients / expectedPlayers);
+            _abstractGame.SetMatchmakerStatus(LocaleUtils.UI_WAIT_FOR_OTHER_PLAYERS.Localized(), EMatchingStage.PlayersAwaiting, (float)_server.ReadyClients / expectedPlayers);
         } while (_server.ReadyClients < expectedPlayers);
 
         InformationPacket finalPacket = new()
         {
             RaidStarted = RaidStarted,
+            StartRequested = _server.StartRequested,
             ReadyPlayers = _server.ReadyClients
         };
 
@@ -552,7 +556,7 @@ public class HostGameController : BaseGameController, IBotGame
     {
         if (WeatherController.Instance != null)
         {
-            _abstractGame.SetMatchmakerStatus(LocaleUtils.UI_INIT_WEATHER.Localized());
+            _abstractGame.SetMatchmakerStatus(LocaleUtils.UI_INIT_WEATHER.Localized(), stage: EMatchingStage.LocalGameStarting);
             Logger.LogInfo("Generating and initializing weather...");
             var weather = await _backendSession.WeatherRequest();
             Season = _backendSession.Season;

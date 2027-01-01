@@ -317,7 +317,7 @@ public sealed class TarkovApplication_LocalGameCreator_Patch : ModulePatch
     }
 }
 
-internal class ScreenUpdater : IDisposable
+internal sealed class ScreenUpdater : IDisposable
 {
     public static string StatusText { get; private set; }
 
@@ -335,10 +335,15 @@ internal class ScreenUpdater : IDisposable
         _coopGame = game;
         game.ScreenUpdater = this;
     }
-    
-    public static void Show(MatchmakerPlayersController controller, string text, float? progress = null)
+
+    public static void Show(MatchmakerPlayersController controller, string text, float? progress = null, EMatchingStage? stage = null)
     {
         StatusText = text;
+        if (stage.HasValue)
+        {
+            ForceStage(controller.MatchingProgress, stage.Value);
+        }
+
         controller.UpdateMatchingStatus(controller.MatchingProgress.CurrentStage,
             progress.HasValue ? new Il2CppSystem.Nullable<float>(progress.Value) : new Il2CppSystem.Nullable<float>());
     }
@@ -353,7 +358,23 @@ internal class ScreenUpdater : IDisposable
         {
             StatusText = null;
         }
+
         _matchmakerPlayerControllerClass.UpdateMatchingStatus(stage, progress);
+    }
+
+    public void UpdateStatus(string text, float? progress = null, EMatchingStage? stage = null)
+    {
+        Show(_matchmakerPlayerControllerClass, text, progress, stage);
+    }
+
+    private static void ForceStage(MatchingProgress matchingProgress, EMatchingStage stage)
+    {
+        var group = MatchingStage.GetGroup(stage);
+        if (group.HasValue && group.Value >= matchingProgress.CurrentStageGroup)
+        {
+            matchingProgress.CurrentStage = stage;
+            matchingProgress.CurrentStageGroup = group.Value;
+        }
     }
 
     public void Dispose()

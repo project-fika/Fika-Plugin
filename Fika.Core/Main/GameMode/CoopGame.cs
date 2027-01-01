@@ -213,8 +213,27 @@ public sealed class CoopGame : BaseLocalGame<EftGamePlayerOwner>, IFikaGame, ICl
 
     public void SetMatchmakerStatus(string status, float? progress = null)
     {
+        if (ScreenUpdater != null)
+        {
+            ScreenUpdater.UpdateStatus(status, progress);
+            return;
+        }
+
         Main.Patches.LocalGame.ScreenUpdater.SetStatusText(status);
         SetMatchmakerStatus(EMatchingStage.None,
+            progress.HasValue ? new Il2CppSystem.Nullable<float>(progress.Value) : new Il2CppSystem.Nullable<float>());
+    }
+
+    public void SetMatchmakerStatus(string status, EMatchingStage stage, float? progress = null)
+    {
+        if (ScreenUpdater != null)
+        {
+            ScreenUpdater.UpdateStatus(status, progress, stage);
+            return;
+        }
+
+        Main.Patches.LocalGame.ScreenUpdater.SetStatusText(status);
+        SetMatchmakerStatus(stage,
             progress.HasValue ? new Il2CppSystem.Nullable<float>(progress.Value) : new Il2CppSystem.Nullable<float>());
     }
 

@@ -4,6 +4,7 @@ using Comfort.Common;
 using EFT;
 using EFT.Communications;
 using EFT.UI;
+using EFT.UI.Matchmaker;
 using Fika.Core.Main.Patches.LocalGame;
 using Fika.Core.Networking;
 using Fika.Core.Networking.Packets.Backend;
@@ -46,7 +47,7 @@ internal static class RaidLobby
 
         try
         {
-            ScreenUpdater.Show(matchmaker, LocaleUtils.UI_WAIT_FOR_HOST_START_RAID.Localized());
+            ScreenUpdater.Show(matchmaker, LocaleUtils.UI_WAIT_FOR_HOST_START_RAID.Localized(), stage: EMatchingStage.ServerStartAwaiting);
             while (!StartRequested && !cancellationToken.IsCancellationRequested)
             {
                 if (!AskHost())
