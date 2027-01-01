@@ -429,10 +429,21 @@ public sealed class ObservedFirearmController : FirearmController
         rocketClass.IsUsed = true;
         var smokePort = TransformTools.FindTransformRecursiveContains(WeaponRoot.transform, "smokeport", false);
         InitiateRocket(rocketClass, shotPosition, shotForward, smokePort);
-        Weapon.FirstLoadedChamberSlot.RemoveItem();
+        Weapon.FirstLoadedChamberSlot?.RemoveItem();
         WeaponManager.MoveAmmoFromChamberToShellPort(true, 0);
+        FirearmsAnimator.SetAmmoInChamber(Weapon.ChamberAmmoCount);
 
         FirearmsAnimator.SetFire(false);
+    }
+
+    private static Ammo GetOrCreateAmmo(Ammo existingAmmo, MongoID templateId)
+    {
+        if (existingAmmo != null && existingAmmo.TemplateId == templateId)
+        {
+            return existingAmmo;
+        }
+
+        return (Ammo)Singleton<ItemFactory>.Instance.CreateItem(MongoID.Generate(), templateId, null);
     }
 
     public void HandleShotInfoPacket(in ShotInfoPacket packet, InventoryController inventoryController)
@@ -447,34 +458,36 @@ public sealed class ObservedFirearmController : FirearmController
 
     public void HandleObservedMisfire(in MisfirePacket packet)
     {
+        var weapon = Weapon;
         switch (packet.ShotType)
         {
             case EShotType.Misfire:
-                Weapon.MalfState.State = Weapon.EMalfunctionState.Misfire;
+                weapon.MalfState.State = Weapon.EMalfunctionState.Misfire;
                 break;
             case EShotType.Feed:
-                Weapon.MalfState.State = Weapon.EMalfunctionState.Feed;
+                weapon.MalfState.State = Weapon.EMalfunctionState.Feed;
                 break;
             case EShotType.JamedShot:
-                Weapon.MalfState.State = Weapon.EMalfunctionState.Jam;
+                weapon.MalfState.State = Weapon.EMalfunctionState.Jam;
                 break;
             case EShotType.SoftSlidedShot:
-                Weapon.MalfState.State = Weapon.EMalfunctionState.SoftSlide;
+                weapon.MalfState.State = Weapon.EMalfunctionState.SoftSlide;
                 break;
             case EShotType.HardSlidedShot:
-                Weapon.MalfState.State = Weapon.EMalfunctionState.HardSlide;
+                weapon.MalfState.State = Weapon.EMalfunctionState.HardSlide;
                 break;
         }
 
-        var ammo = (Ammo)Singleton<ItemFactory>.Instance.CreateItem(MongoID.Generate(), packet.AmmoTemplate, null);
-        Weapon.MalfState.MalfunctionedAmmo = ammo;
-        Weapon.MalfState.AmmoToFire = ammo;
+        var existingAmmo = weapon.HasChambers ? weapon.Chambers[0].ContainedItem as Ammo : null;
+        var ammo = GetOrCreateAmmo(existingAmmo, packet.AmmoTemplate);
+        weapon.MalfState.MalfunctionedAmmo = ammo;
+        weapon.MalfState.AmmoToFire = ammo;
 
         FirearmsAnimator.MisfireSlideUnknown(false);
-        _weaponPrefab.InitMalfunctionState(Weapon, false, false, out _);
-        FirearmsAnimator.Malfunction((int)Weapon.MalfState.State);
+        _weaponPrefab.InitMalfunctionState(weapon, false, false, out _);
+        FirearmsAnimator.Malfunction((int)weapon.MalfState.State);
 
-        switch (Weapon.MalfState.State)
+        switch (weapon.MalfState.State)
         {
             case Weapon.EMalfunctionState.Misfire:
                 FirearmsAnimator.Animator.Play("MISFIRE", 1, 0f);
@@ -493,54 +506,22 @@ public sealed class ObservedFirearmController : FirearmController
                 break;
         }
 
-        if (Weapon.MalfState.State == Weapon.EMalfunctionState.Misfire)
+        // Only Misfire fails to fire a bullet; Jam/Feed/SoftSlide/HardSlide are followed immediately by ShotInfoPacket
+        if (weapon.MalfState.State == Weapon.EMalfunctionState.Misfire)
         {
-            if (Weapon.HasChambers)
+            if (weapon.HasChambers)
             {
-                var firstChamber = Weapon.Chambers[0];
-                if (firstChamber.ContainedItem is Ammo)
+                var firstChamber = weapon.Chambers[0];
+                if (firstChamber.ContainedItem != null)
                 {
                     firstChamber.RemoveItemWithoutRestrictions();
                 }
+                FirearmsAnimator.SetAmmoInChamber(weapon.ChamberAmmoCount);
             }
 
             FirearmsAnimator.SetFire(true);
             _hasFired = true;
             _lastFireTime = 0f;
-            return;
-        }
-
-        if (Weapon.HasChambers)
-        {
-            var firstChamber = Weapon.Chambers[0];
-            if (firstChamber.ContainedItem is Ammo)
-            {
-                firstChamber.RemoveItemWithoutRestrictions();
-            }
-
-            if (Weapon.MalfState.State == Weapon.EMalfunctionState.Feed)
-            {
-                var currentMagazine = Weapon.GetCurrentMagazine();
-                if (currentMagazine != null)
-                {
-                    var fedAmmo = (Ammo)currentMagazine.Cartridges.PopToNowhere(_observedPlayer.InventoryController).Value.ResultItem;
-                    if (fedAmmo != null)
-                    {
-                        Weapon.MalfState.MalfunctionedAmmo = fedAmmo;
-                        // Leave here for now - Lacyway
-                        /*weaponManager.SetRoundIntoWeapon(fedAmmo, 0);
-                        weaponManager.MoveAmmoFromChamberToShellPort(false, 0);*/
-                    }
-                    else
-                    {
-                        FikaGlobals.LogError("HandleShotInfoPacket: Could not find ammo when setting up feed malfunction!");
-                    }
-                }
-            }
-            else
-            {
-                _weaponManager.MoveAmmoFromChamberToShellPort(true, 0);
-            }
         }
     }
 
@@ -549,17 +530,19 @@ public sealed class ObservedFirearmController : FirearmController
         if (IsRevolver)
         {
             var revolver = Weapon;
-            var cylinderMagazine = (CylinderMagazine)revolver.GetCurrentMagazine();
-
-            revolver.CylinderHammerClosed = revolver.FireMode.FireMode == Weapon.EFireMode.doubleaction;
-            FirearmsAnimator.SetCamoraFireIndex(cylinderMagazine.CurrentCamoraIndex);
-            if ((revolver.CylinderHammerClosed && revolver.FireMode.FireMode == Weapon.EFireMode.doubleaction)
-                || (!revolver.CylinderHammerClosed && revolver.FireMode.FireMode == Weapon.EFireMode.single))
+            var cylinderMagazine = revolver.GetCurrentMagazine() as CylinderMagazine;
+            if (cylinderMagazine != null)
             {
-                cylinderMagazine.DryFireIncrementCamoraIndex();
+                revolver.CylinderHammerClosed = revolver.FireMode.FireMode == Weapon.EFireMode.doubleaction;
+                FirearmsAnimator.SetCamoraFireIndex(cylinderMagazine.CurrentCamoraIndex);
+                if ((revolver.CylinderHammerClosed && revolver.FireMode.FireMode == Weapon.EFireMode.doubleaction)
+                    || (!revolver.CylinderHammerClosed && revolver.FireMode.FireMode == Weapon.EFireMode.single))
+                {
+                    cylinderMagazine.DryFireIncrementCamoraIndex();
+                }
+                FirearmsAnimator.SetDoubleAction(Convert.ToSingle(revolver.CylinderHammerClosed));
+                FirearmsAnimator.SetCamoraIndex(cylinderMagazine.CurrentCamoraIndex);
             }
-            FirearmsAnimator.SetDoubleAction(Convert.ToSingle(revolver.CylinderHammerClosed));
-            FirearmsAnimator.SetCamoraIndex(cylinderMagazine.CurrentCamoraIndex);
 
             FirearmsAnimator.SetFire(true);
             DryShot();
@@ -576,9 +559,12 @@ public sealed class ObservedFirearmController : FirearmController
     private void HandleRevolverShot(in ShotInfoPacket packet, InventoryController inventoryController)
     {
         var revolver = Weapon;
-        var cylinderMagazine = (CylinderMagazine)revolver.GetCurrentMagazine();
+        var cylinderMagazine = revolver.GetCurrentMagazine() as CylinderMagazine;
 
-        var ammo = (Ammo)Singleton<ItemFactory>.Instance.CreateItem(MongoID.Generate(), packet.AmmoTemplate, null);
+        revolver.CylinderHammerClosed = revolver.FireMode.FireMode == Weapon.EFireMode.doubleaction;
+        var cylinderAmmo = cylinderMagazine?.GetFirstAmmo(!revolver.CylinderHammerClosed);
+        var ammo = GetOrCreateAmmo(cylinderAmmo, packet.AmmoTemplate);
+
         _observedPlayer._turnOffFbbikAt = Time.time + 0.6f;
         InitiateShot(Item, ammo, packet.ShotPosition, packet.ShotDirection,
             CurrentFireport.position, packet.ChamberIndex, packet.Overheat);
@@ -587,35 +573,40 @@ public sealed class ObservedFirearmController : FirearmController
 
         SetMalfAndDurability(packet, revolver);
 
-        revolver.CylinderHammerClosed = revolver.FireMode.FireMode == Weapon.EFireMode.doubleaction;
-        FirearmsAnimator.SetCamoraFireIndex(cylinderMagazine.CurrentCamoraIndex);
-        var firstIndex = cylinderMagazine.GetCamoraFireOrLoadStartIndex(!revolver.CylinderHammerClosed);
-        var cylinderAmmo = cylinderMagazine.GetFirstAmmo(!revolver.CylinderHammerClosed);
-        if (cylinderAmmo != null)
+        if (cylinderMagazine != null)
         {
-            var removeOperation = cylinderMagazine.RemoveAmmoInCamora(cylinderAmmo, inventoryController);
-            if (removeOperation.Failed)
+            FirearmsAnimator.SetCamoraFireIndex(cylinderMagazine.CurrentCamoraIndex);
+            var firstIndex = cylinderMagazine.GetCamoraFireOrLoadStartIndex(!revolver.CylinderHammerClosed);
+            if (cylinderAmmo != null)
             {
-                FikaGlobals.LogError($"Error removing ammo from cylinderMagazine on netId [{_observedPlayer.NetId}], error: {removeOperation.Error}");
+                var removeOperation = cylinderMagazine.RemoveAmmoInCamora(cylinderAmmo, inventoryController);
+                if (removeOperation.Failed)
+                {
+                    FikaGlobals.LogError($"Error removing ammo from cylinderMagazine on netId [{_observedPlayer.NetId}], error: {removeOperation.Error}");
+                }
+                inventoryController.CheckChamber(revolver, false);
+                cylinderAmmo.IsUsed = true;
+                if (revolver.ShellsInChambers != null && firstIndex >= 0 && firstIndex < revolver.ShellsInChambers.Length)
+                {
+                    revolver.ShellsInChambers[firstIndex] = cylinderAmmo.AmmoTemplate;
+                }
             }
-            inventoryController.CheckChamber(revolver, false);
-            cylinderAmmo.IsUsed = true;
-            revolver.ShellsInChambers[firstIndex] = cylinderAmmo.AmmoTemplate;
-        }
-        if (revolver.CylinderHammerClosed || revolver.FireMode.FireMode != Weapon.EFireMode.doubleaction)
-        {
-            cylinderMagazine.IncrementCamoraIndex(false);
-        }
-        FirearmsAnimator.SetCamoraIndex(cylinderMagazine.CurrentCamoraIndex);
-        if (cylinderMagazine.Count > 0)
-        {
-            revolver.CylinderHammerClosed = revolver.FireMode.FireMode == Weapon.EFireMode.doubleaction;
-        }
-        FirearmsAnimator.SetDoubleAction(Convert.ToSingle(revolver.CylinderHammerClosed));
-        FirearmsAnimator.SetHammerArmed(!revolver.CylinderHammerClosed);
-        _weaponManager.MoveAmmoFromChamberToShellPort(true, firstIndex);
+            if (revolver.CylinderHammerClosed || revolver.FireMode.FireMode != Weapon.EFireMode.doubleaction)
+            {
+                cylinderMagazine.IncrementCamoraIndex(false);
+            }
+            FirearmsAnimator.SetCamoraIndex(cylinderMagazine.CurrentCamoraIndex);
+            if (cylinderMagazine.Count > 0)
+            {
+                revolver.CylinderHammerClosed = revolver.FireMode.FireMode == Weapon.EFireMode.doubleaction;
+            }
+            FirearmsAnimator.SetDoubleAction(Convert.ToSingle(revolver.CylinderHammerClosed));
+            FirearmsAnimator.SetHammerArmed(!revolver.CylinderHammerClosed);
+            _weaponManager.MoveAmmoFromChamberToShellPort(true, firstIndex);
 
-        FirearmsAnimator.SetAmmoOnMag(cylinderMagazine.Count);
+            FirearmsAnimator.SetAmmoOnMag(cylinderMagazine.Count);
+            FirearmsAnimator.SetShellsInWeapon(revolver.ShellsInWeaponCount);
+        }
 
         FirearmsAnimator.SetFire(true);
 
@@ -636,12 +627,37 @@ public sealed class ObservedFirearmController : FirearmController
 
     private void HandleObservedShot(in ShotInfoPacket packet, InventoryController inventoryController)
     {
-        var ammo = (Ammo)Singleton<ItemFactory>.Instance.CreateItem(MongoID.Generate(), packet.AmmoTemplate, null);
+        var weapon = Weapon;
+        var hasChambers = weapon.HasChambers;
+        var magazine = weapon.GetCurrentMagazine();
+
+        Ammo existingAmmo = null;
+        if (packet.UnderbarrelShot)
+        {
+            if (UnderbarrelWeapon != null)
+            {
+                existingAmmo = UnderbarrelWeapon.Chamber?.ContainedItem as Ammo;
+            }
+            else if (weapon.ReloadMode == Weapon.EReloadMode.OnlyBarrel)
+            {
+                existingAmmo = weapon.FirstLoadedChamberSlot?.ContainedItem as Ammo;
+            }
+        }
+        else if (hasChambers)
+        {
+            var chamberIdx = packet.ChamberIndex >= 0 && packet.ChamberIndex < weapon.Chambers.Length ? packet.ChamberIndex : 0;
+            existingAmmo = weapon.Chambers[chamberIdx].ContainedItem as Ammo;
+        }
+        else if (magazine?.Count > 0)
+        {
+            existingAmmo = magazine.Cartridges.Last as Ammo;
+        }
+
+        var ammo = GetOrCreateAmmo(existingAmmo, packet.AmmoTemplate);
         _observedPlayer._turnOffFbbikAt = Time.time + 0.6f;
         InitiateShot(Item, ammo, packet.ShotPosition, packet.ShotDirection,
             CurrentFireport.position, packet.ChamberIndex, packet.Overheat);
 
-        var weapon = Weapon;
         SetMalfAndDurability(packet, weapon);
 
         if (_stationaryWeapon && _player.MovementContext.StationaryWeapon != null)
@@ -660,12 +676,10 @@ public sealed class ObservedFirearmController : FirearmController
         _hasFired = true;
         _lastFireTime = 0f;
 
-        var magazine = weapon.GetCurrentMagazine();
-
-        FirearmsAnimator.SetFire(true);
-
-        if (weapon.MalfState.State == Weapon.EMalfunctionState.None)
+        var malfState = weapon.MalfState.State;
+        if (malfState == Weapon.EMalfunctionState.None)
         {
+            FirearmsAnimator.SetFire(true);
             if (weapon.FireMode.FireMode == Weapon.EFireMode.semiauto)
             {
                 FirearmsAnimator.Animator.Play(FirearmsAnimator.FullSemiFireStateName, 1, 0.2f);
@@ -680,11 +694,24 @@ public sealed class ObservedFirearmController : FirearmController
         {
             if (UnderbarrelWeapon != null)
             {
-                if (UnderbarrelWeapon.Chamber.ContainedItem is Ammo grenadeBullet && !grenadeBullet.IsUsed)
+                if (UnderbarrelWeapon.Chamber.ContainedItem is Ammo { IsUsed: false } grenadeBullet)
                 {
                     grenadeBullet.IsUsed = true;
                     UnderbarrelWeapon.Chamber.RemoveItem();
-                    _underbarrelContainer?.DestroyPatronInWeapon();
+                    if (grenadeBullet.AmmoTemplate.RemoveShellAfterFire)
+                    {
+                        _underbarrelContainer?.DestroyPatronInWeapon();
+                    }
+                    else
+                    {
+                        _underbarrelContainer?.MoveAmmoFromChamberToShellPort(true, 0);
+                        if (UnderbarrelWeapon.ShellsInChambers != null && UnderbarrelWeapon.ShellsInChambers.Length > 0)
+                        {
+                            UnderbarrelWeapon.ShellsInChambers[0] = grenadeBullet.AmmoTemplate;
+                        }
+                    }
+                    FirearmsAnimator.SetShellsInWeapon(grenadeBullet.AmmoTemplate.RemoveShellAfterFire ? 0 : 1);
+                    FirearmsAnimator.SetAmmoInChamber(0f);
                 }
                 FirearmsAnimator.SetFire(false);
                 return;
@@ -693,15 +720,28 @@ public sealed class ObservedFirearmController : FirearmController
             if (weapon.ReloadMode == Weapon.EReloadMode.OnlyBarrel)
             {
                 var slot = weapon.FirstLoadedChamberSlot;
-                var index = Array.IndexOf(weapon.Chambers, slot);
-                if (slot.ContainedItem is Ammo grenadeBullet && !grenadeBullet.IsUsed)
+                if (slot != null)
                 {
-                    grenadeBullet.IsUsed = true;
-                    slot.RemoveItem();
-                    _weaponManager.MoveAmmoFromChamberToShellPort(true, index);
-                    weapon.ShellsInChambers[index] = grenadeBullet.AmmoTemplate;
-                    FirearmsAnimator.SetAmmoInChamber(weapon.ChamberAmmoCount);
-                    FirearmsAnimator.SetShellsInWeapon(weapon.ShellsInWeaponCount);
+                    var index = Array.IndexOf(weapon.Chambers, slot);
+                    if (index >= 0 && slot.ContainedItem is Ammo { IsUsed: false } grenadeBullet)
+                    {
+                        grenadeBullet.IsUsed = true;
+                        slot.RemoveItem();
+                        if (!grenadeBullet.AmmoTemplate.RemoveShellAfterFire)
+                        {
+                            _weaponManager.MoveAmmoFromChamberToShellPort(true, index);
+                            if (weapon.ShellsInChambers != null && index < weapon.ShellsInChambers.Length)
+                            {
+                                weapon.ShellsInChambers[index] = grenadeBullet.AmmoTemplate;
+                            }
+                        }
+                        else
+                        {
+                            _weaponManager.DestroyPatronInWeapon(index);
+                        }
+                        FirearmsAnimator.SetAmmoInChamber(weapon.ChamberAmmoCount);
+                        FirearmsAnimator.SetShellsInWeapon(weapon.ShellsInWeaponCount);
+                    }
                 }
 
                 FirearmsAnimator.SetFire(false);
@@ -709,51 +749,94 @@ public sealed class ObservedFirearmController : FirearmController
             }
         }
 
-        var hasChambers = weapon.HasChambers;
-        if (hasChambers)
+        if (hasChambers && weapon.ReloadMode == Weapon.EReloadMode.OnlyBarrel)
         {
-            if (weapon.ReloadMode is Weapon.EReloadMode.OnlyBarrel)
+            var index = packet.ChamberIndex >= 0 && packet.ChamberIndex < weapon.Chambers.Length
+                ? packet.ChamberIndex
+                : Array.IndexOf(weapon.Chambers, weapon.FirstLoadedChamberSlot);
+            if (index >= 0)
             {
-                if (weapon.FireMode.FireMode == Weapon.EFireMode.single)
-                {
-                    var firstLoadedSlot = weapon.FirstLoadedChamberSlot;
-                    var index = Array.IndexOf(weapon.Chambers, firstLoadedSlot);
-                    HandleBarrelOnlyShot(weapon, index);
-                }
-                else
-                {
-                    for (var i = 0; i < weapon.Chambers.Length; i++)
-                    {
-                        HandleBarrelOnlyShot(weapon, i);
-                    }
-                }
-            }
-            else
-            {
-                weapon.Chambers[0].RemoveItem();
-                HandleShellEvent(_weaponManager, packet.ChamberIndex, ammo, magazine);
+                HandleBarrelOnlyShot(weapon, index);
             }
             FirearmsAnimator.SetAmmoInChamber(weapon.ChamberAmmoCount);
+            FirearmsAnimator.SetShellsInWeapon(weapon.ShellsInWeaponCount);
+
+            if (ammo.AmmoTemplate.IsLightAndSoundShot)
+            {
+                LightAndSoundShotVisualEffect(packet.ShotPosition, packet.ShotDirection);
+                LightAndSoundShot(packet.ShotPosition, packet.ShotDirection, ammo.AmmoTemplate);
+            }
+            return;
         }
 
         ammo.IsUsed = true;
 
-        /*magazine is not CylinderMagazine &&*/
-        if (magazine?.Count > 0)
+        if (hasChambers)
         {
-            if (hasChambers && magazine.IsAmmoCompatible(Item.Chambers) && Item.Chambers[0].ContainedItem == null)
+            weapon.Chambers[0].RemoveItem();
+        }
+
+        Ammo nextAmmo = null;
+        if (magazine?.Count > 0 && magazine.IsAmmoCompatible(weapon.Chambers))
+        {
+            if (malfState == Weapon.EMalfunctionState.None)
             {
-                magazine.Cartridges.PopTo(inventoryController, Item.Chambers[0].CreateItemAddress());
-                if (!weapon.BoltAction)
+                if (hasChambers)
                 {
-                    FirearmsAnimator.SetAmmoInChamber(weapon.ChamberAmmoCount);
+                    if (weapon.Chambers[0].ContainedItem == null)
+                    {
+                        var popResult = magazine.Cartridges.PopTo(inventoryController, weapon.Chambers[0].CreateItemAddress());
+                        if (popResult.Succeeded)
+                        {
+                            nextAmmo = popResult.Value.ResultItem as Ammo;
+                        }
+                    }
                 }
+                else
+                {
+                    magazine.Cartridges.PopToNowhere(inventoryController);
+                }
+            }
+            else if (malfState == Weapon.EMalfunctionState.Feed)
+            {
+                var popResult = magazine.Cartridges.PopToNowhere(inventoryController);
+                if (popResult.Succeeded && popResult.Value.ResultItem is Ammo fedAmmo)
+                {
+                    weapon.MalfState.MalfunctionedAmmo = fedAmmo;
+                }
+                else
+                {
+                    FikaGlobals.LogError("HandleObservedShot: Could not pop ammo when setting up feed malfunction!");
+                }
+            }
+        }
+
+        if (hasChambers)
+        {
+            if (malfState == Weapon.EMalfunctionState.Feed)
+            {
+                if (weapon.MalfState.MalfunctionedAmmo != null)
+                {
+                    _weaponManager.SetRoundIntoWeapon(weapon.MalfState.MalfunctionedAmmo, 0);
+                    _weaponManager.MoveAmmoFromChamberToShellPort(false, 0);
+                }
+            }
+            else if (malfState != Weapon.EMalfunctionState.None)
+            {
+                _weaponManager.MoveAmmoFromChamberToShellPort(true, 0);
             }
             else
             {
-                magazine.Cartridges.PopToNowhere(inventoryController);
+                HandleShellEvent(_weaponManager, packet.ChamberIndex, ammo, nextAmmo);
+            }
+
+            if (!weapon.BoltAction || malfState != Weapon.EMalfunctionState.None)
+            {
+                FirearmsAnimator.SetAmmoInChamber(weapon.ChamberAmmoCount);
             }
         }
+
+        FirearmsAnimator.SetAmmoOnMag(weapon.GetCurrentMagazineCount());
 
         if (weapon.IsBoltCatch && weapon.ChamberAmmoCount == 1 && !weapon.ManualBoltCatch && !weapon.MustBoltBeOpennedForExternalReload && !weapon.MustBoltBeOpennedForInternalReload)
         {
@@ -784,18 +867,22 @@ public sealed class ObservedFirearmController : FirearmController
     private void HandleBarrelOnlyShot(Weapon weapon, int index)
     {
         var ammoSlot = weapon.Chambers[index];
-        if (ammoSlot.ContainedItem is Ammo bullet && !bullet.IsUsed)
+        if (ammoSlot.ContainedItem is Ammo { IsUsed: false } bullet)
         {
             bullet.IsUsed = true;
+            ammoSlot.RemoveItem();
             if (!bullet.AmmoTemplate.RemoveShellAfterFire)
             {
-                _weaponManager.MoveAmmoFromChamberToShellPort(bullet.IsUsed, index);
+                _weaponManager.MoveAmmoFromChamberToShellPort(true, index);
+                if (weapon.ShellsInChambers != null && index < weapon.ShellsInChambers.Length)
+                {
+                    weapon.ShellsInChambers[index] = bullet.AmmoTemplate;
+                }
             }
             else
             {
-                _weaponManager.DestroyPatronInWeapon();
+                _weaponManager.DestroyPatronInWeapon(index);
             }
-            ammoSlot.RemoveItem();
         }
     }
 
@@ -823,12 +910,12 @@ public sealed class ObservedFirearmController : FirearmController
     }
 
 
-    private void HandleShellEvent(Firearms weaponEffectsManager, int chamberIndex, Ammo ammo, Magazine magazine)
+    private void HandleShellEvent(Firearms weaponEffectsManager, int chamberIndex, Ammo firedAmmo, Ammo nextChamberedAmmo)
     {
         weaponEffectsManager.DestroyPatronInWeapon(chamberIndex);
-        if (!ammo.AmmoTemplate.RemoveShellAfterFire)
+        if (!firedAmmo.AmmoTemplate.RemoveShellAfterFire)
         {
-            weaponEffectsManager.CreatePatronInShellPort(ammo, chamberIndex);
+            weaponEffectsManager.CreatePatronInShellPort(firedAmmo, chamberIndex);
             FirearmsAnimator.SetShellsInWeapon(1);
         }
         else
@@ -838,9 +925,9 @@ public sealed class ObservedFirearmController : FirearmController
 
         var boltAction = Weapon.BoltAction;
 
-        if (magazine != null && !boltAction)
+        if (nextChamberedAmmo != null && !boltAction)
         {
-            weaponEffectsManager.SetRoundIntoWeapon(ammo, 0);
+            weaponEffectsManager.SetRoundIntoWeapon(nextChamberedAmmo, 0);
         }
 
         if (Weapon.IsBoltCatch && Weapon.ChamberAmmoCount == 0 && Weapon.GetCurrentMagazine() != null && Weapon.GetCurrentMagazineCount() == 0 && !Weapon.ManualBoltCatch && !boltAction)
@@ -850,7 +937,7 @@ public sealed class ObservedFirearmController : FirearmController
         }
     }
 
-    private class ObservedIdleOperation : Player.FirearmController.Idling
+    private class ObservedIdleOperation : Idling
     {
         public ObservedIdleOperation(IntPtr pointer) : base(pointer)
         {
@@ -859,7 +946,7 @@ public sealed class ObservedFirearmController : FirearmController
         public ObservedIdleOperation(FirearmController controller) : base(ClassInjector.DerivedConstructorPointer<ObservedIdleOperation>())
         {
             ClassInjector.DerivedConstructorBody(this);
-            ClassInjector.InvokeBaseConstructor<Player.FirearmController.Idling>(this, controller);
+            ClassInjector.InvokeBaseConstructor<Idling>(this, controller);
         }
 
         public override void ProcessRemoveOneOffWeapon()
@@ -868,7 +955,7 @@ public sealed class ObservedFirearmController : FirearmController
         }
     }
 
-    private class ObservedThrowPatronOperation1 : Player.FirearmController.ReloadMultiBarrelOperation
+    private class ObservedThrowPatronOperation1 : ReloadMultiBarrelOperation
     {
         public ObservedThrowPatronOperation1(IntPtr pointer) : base(pointer)
         {
@@ -878,7 +965,7 @@ public sealed class ObservedFirearmController : FirearmController
         {
             ClassInjector.DerivedConstructorBody(this);
             _observedController = (ObservedFirearmController)controller;
-            ClassInjector.InvokeBaseConstructor<Player.FirearmController.ReloadMultiBarrelOperation>(this, controller);
+            ClassInjector.InvokeBaseConstructor<ReloadMultiBarrelOperation>(this, controller);
         }
 
         private readonly ObservedFirearmController _observedController;
@@ -890,7 +977,7 @@ public sealed class ObservedFirearmController : FirearmController
         }
     }
 
-    private class ObservedThrowPatronOperation2 : Player.FirearmController.ReloadSingleBarrelOperation
+    private class ObservedThrowPatronOperation2 : ReloadSingleBarrelOperation
     {
         public ObservedThrowPatronOperation2(IntPtr pointer) : base(pointer)
         {
@@ -900,7 +987,7 @@ public sealed class ObservedFirearmController : FirearmController
         {
             ClassInjector.DerivedConstructorBody(this);
             _observedController = (ObservedFirearmController)controller;
-            ClassInjector.InvokeBaseConstructor<Player.FirearmController.ReloadSingleBarrelOperation>(this, controller);
+            ClassInjector.InvokeBaseConstructor<ReloadSingleBarrelOperation>(this, controller);
         }
 
         private readonly ObservedFirearmController _observedController;
@@ -912,7 +999,7 @@ public sealed class ObservedFirearmController : FirearmController
         }
     }
 
-    private class ObservedThrowPatronOperation3 : Player.FirearmController.RepairMalfunction
+    private class ObservedThrowPatronOperation3 : RepairMalfunction
     {
         public ObservedThrowPatronOperation3(IntPtr pointer) : base(pointer)
         {
@@ -922,7 +1009,7 @@ public sealed class ObservedFirearmController : FirearmController
         {
             ClassInjector.DerivedConstructorBody(this);
             _observedController = (ObservedFirearmController)controller;
-            ClassInjector.InvokeBaseConstructor<Player.FirearmController.RepairMalfunction>(this, controller);
+            ClassInjector.InvokeBaseConstructor<RepairMalfunction>(this, controller);
         }
 
         private readonly ObservedFirearmController _observedController;
@@ -934,7 +1021,7 @@ public sealed class ObservedFirearmController : FirearmController
         }
     }
 
-    private class ObservedThrowPatronOperation4 : Player.FirearmController.RechamberOperation
+    private class ObservedThrowPatronOperation4 : RechamberOperation
     {
         public ObservedThrowPatronOperation4(IntPtr pointer) : base(pointer)
         {
@@ -944,7 +1031,7 @@ public sealed class ObservedFirearmController : FirearmController
         {
             ClassInjector.DerivedConstructorBody(this);
             _observedController = (ObservedFirearmController)controller;
-            ClassInjector.InvokeBaseConstructor<Player.FirearmController.RechamberOperation>(this, controller);
+            ClassInjector.InvokeBaseConstructor<RechamberOperation>(this, controller);
         }
 
         private readonly ObservedFirearmController _observedController;

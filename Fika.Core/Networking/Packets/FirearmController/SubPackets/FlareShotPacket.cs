@@ -52,10 +52,23 @@ public readonly struct FlareShotPacket : IFirearmPacket
             }
             else
             {
-                var bulletClass = (Ammo)Singleton<ItemFactory>.Instance.CreateItem(MongoID.Generate(), AmmoTemplateId, null);
+                var weapon = controller.Weapon;
+                var chamberSlot = weapon.FirstLoadedChamberSlot;
+                var existingAmmo = chamberSlot?.ContainedItem as Ammo;
+                var bulletClass = existingAmmo != null && existingAmmo.TemplateId == AmmoTemplateId
+                    ? existingAmmo
+                    : (Ammo)Singleton<ItemFactory>.Instance.CreateItem(MongoID.Generate(), AmmoTemplateId, null);
+
                 controller.InitiateFlare(bulletClass, ShotPosition, ShotForward);
                 bulletClass.IsUsed = true;
                 controller.WeaponManager.MoveAmmoFromChamberToShellPort(bulletClass.IsUsed, 0);
+                chamberSlot?.RemoveItem();
+                if (weapon.ShellsInChambers != null && weapon.ShellsInChambers.Length > 0)
+                {
+                    weapon.ShellsInChambers[0] = bulletClass.AmmoTemplate;
+                }
+                controller.FirearmsAnimator.SetAmmoInChamber(weapon.ChamberAmmoCount);
+                controller.FirearmsAnimator.SetShellsInWeapon(weapon.ShellsInWeaponCount);
                 controller.FirearmsAnimator.SetFire(false);
             }
         }

@@ -320,10 +320,12 @@ public class FikaClientFirearmController : Player.FirearmController
 
         if (shotType.IsMisfire())
         {
-            var packet = new MisfirePacket(ammoTemplateId, overheat, shotType);
-            netManager.SendFirearmPacket(in packet, netId, DeliveryMethod.ReliableOrdered, true);
+            var malfPacket = new MisfirePacket(ammoTemplateId, overheat, shotType);
+            netManager.SendFirearmPacket(in malfPacket, netId, DeliveryMethod.ReliableOrdered, true);
         }
-        else
+
+        // Non-Misfire malfunctions (Jam, Feed, SoftSlide, HardSlide) still fire the chambered round
+        if (shotType != EShotType.Misfire)
         {
             var isLauncherActive = Weapon.IsUnderBarrelDeviceActive || _isGrenadeLauncher;
             var packet = new ShotInfoPacket(shotPosition, shotDirection, ammoTemplateId, overheat,
