@@ -2428,6 +2428,8 @@ public sealed class ObservedPlayer : FikaPlayer
     /// <param name="packet">Network packet specifying the controller type and item.</param>
     public void HandleProceedPacket(ProceedPacket packet)
     {
+        PendingConsumable = null;
+
         switch (packet.ProceedType)
         {
             case EProceedType.EmptyHands:

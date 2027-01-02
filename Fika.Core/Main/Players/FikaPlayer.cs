@@ -100,6 +100,11 @@ public partial class FikaPlayer : LocalPlayer
         }
     }
 
+    /// <summary>
+    /// The food or medicine this player is taking out, until it is in their hands
+    /// </summary>
+    internal Item PendingConsumable { get; set; }
+
     public bool Downed
     {
         get;
@@ -812,6 +817,34 @@ public partial class FikaPlayer : LocalPlayer
         return hitInfo;
     }
 
+    /// <summary>
+    /// Checks if another human player is using an item or taking it out
+    /// </summary>
+    /// <param name="item">The item to check for</param>
+    /// <returns><see langword="true"/> if another player has the item; otherwise <see langword="false"/></returns>
+    internal bool IsUsedByAnotherPlayer(Item item)
+    {
+        if (!CoopHandler.TryGetCoopHandler(out var coopHandler))
+        {
+            return false;
+        }
+
+        foreach (var player in coopHandler.HumanPlayers)
+        {
+            if (player == this || !player.HealthController.IsAlive)
+            {
+                continue;
+            }
+
+            if (player.PendingConsumable == item || (player.HandsController != null && player.HandsController.Item == item))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     #region Proceed
     public override void Proceed(bool withNetwork, Callback<IEmptyHandsController> callback, bool scheduled = true)
     {
@@ -843,6 +876,7 @@ public partial class FikaPlayer : LocalPlayer
 
         EFT.NetworkPackets.OneAndList<EBodyPart> bodyparts = new(EBodyPart.Head);
         FoodControllerHandler handler = new(this, foodDrink, amount, bodyparts, animationVariant);
+        PendingConsumable = foodDrink;
         Func<MedsController> func = new(handler.ReturnController);
 
         if (FikaBackendUtils.IsClient && _baseInventoryController.StrictSync)
@@ -866,6 +900,7 @@ public partial class FikaPlayer : LocalPlayer
         }
 
         MedsControllerHandler handler = new(this, meds, bodyParts, animationVariant);
+        PendingConsumable = meds;
 
         Func<MedsController> func = new(handler.ReturnController);
 

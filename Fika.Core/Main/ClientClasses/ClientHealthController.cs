@@ -1,8 +1,10 @@
 ﻿// © 2026 Lacyway All Rights Reserved
 
 using EFT;
+using EFT.Communications;
 using EFT.HealthSystem;
 using EFT.InventoryLogic;
+using EFT.NetworkPackets;
 using EFT.UI;
 using EFT.UI.Screens;
 using Fika.Core.Main.Components;
@@ -99,6 +101,17 @@ public sealed class ClientHealthController : PlayerHealthController
         }
 
         return false;
+    }
+
+    public override bool ApplyItem(Item item, OneAndList<EBodyPart> bodyParts, Il2CppSystem.Nullable<float> amount = null)
+    {
+        if (_fikaPlayer.IsUsedByAnotherPlayer(item))
+        {
+            NotificationManager.DisplaySingletonWarningNotification("InventoryError/ItemIsBusy".Localized());
+            return false;
+        }
+
+        return base.ApplyItem(item, bodyParts, amount);
     }
 
     public override void Kill(EDamageType damageType)

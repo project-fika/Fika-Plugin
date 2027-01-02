@@ -253,6 +253,18 @@ public sealed partial class FikaServer
             }
         }
 
+        if (packet.ProceedType is EProceedType.FoodClass or EProceedType.MedsClass)
+        {
+            if (player.IsUsedByAnotherPlayer(item))
+            {
+                response.Error = $"Item with id {packet.ItemId} is being used by another player";
+                SendDataToPeer(ref response, DeliveryMethod.ReliableOrdered, peer);
+                return;
+            }
+
+            player.PendingConsumable = item;
+        }
+
         SendDataToPeer(ref response, DeliveryMethod.ReliableOrdered, peer);
     }
 

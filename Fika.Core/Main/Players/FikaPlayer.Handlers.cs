@@ -57,6 +57,8 @@ public partial class FikaPlayer
 
         internal void HandleResult(IResult result)
         {
+            _fikaPlayer.PendingConsumable = null;
+
             if (!result.Succeed)
             {
                 return;
