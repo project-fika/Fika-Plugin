@@ -119,7 +119,7 @@ public partial class FikaPlayer : LocalPlayer
                 return base.OnHisWayToOperateStationaryWeapon;
             }
 
-            return OperationCallbacks.ContainsKey(OperationStationaryCallbackId);
+            return OperationStationaryCallbackId.HasValue && OperationCallbacks.ContainsKey(OperationStationaryCallbackId.Value);
         }
     }
 
@@ -137,7 +137,7 @@ public partial class FikaPlayer : LocalPlayer
     protected EPlayerState _currentState;
     private float _turnSoundTimer;
 
-    public ushort OperationStationaryCallbackId;
+    public ushort? OperationStationaryCallbackId;
     private uint _proceedCallbackId;
     private readonly Dictionary<uint, Callback> _proceedCallbacks = [];
     protected BaseInventoryController _baseInventoryController;
